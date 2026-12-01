@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/nama_tampil.dart';
 import '../theme/app_colors.dart';
@@ -30,7 +29,7 @@ class HomeHeader extends StatelessWidget {
 
   const HomeHeader({
     super.key,
-    this.notificationCount = 3,
+    this.notificationCount = 0,
     this.avatarUrl,
     this.userName = labelNamaNetral,
     this.onNotifications,
@@ -44,13 +43,14 @@ class HomeHeader extends StatelessWidget {
     return SectionHeader(
       title: 'Sign.L',
       padding: padding,
-      leading: const _AppLogo(),
-      // Wordmark memakai font script Grand Hotel (nuansa seperti logo
-      // Instagram, tetapi typeface berbeda).
-      titleStyle: GoogleFonts.grandHotel(
-        fontSize: 30,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0,
+      titleWidget: Align(
+        alignment: Alignment.centerLeft,
+        child: Image.asset(
+          'assets/images/signl-wordmark.png',
+          height: 44,
+          fit: BoxFit.contain,
+          semanticLabel: 'Sign.L',
+        ),
       ),
       actions: [
         HeaderIconButton(
@@ -68,28 +68,6 @@ class HomeHeader extends StatelessWidget {
         const SizedBox(width: 8),
         _HeaderAvatar(url: avatarUrl, name: userName, onTap: onAvatarTap),
       ],
-    );
-  }
-}
-
-/// Logo aplikasi: kotak membulat bergradien dengan ikon bahasa isyarat.
-class _AppLogo extends StatelessWidget {
-  const _AppLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        gradient: AppColors.brandGradient,
-      ),
-      child: const Icon(
-        Icons.sign_language_rounded,
-        color: Colors.white,
-        size: 20,
-      ),
     );
   }
 }
@@ -132,11 +110,7 @@ class _HeaderAvatar extends StatelessWidget {
             customBorder: const CircleBorder(),
             child: Padding(
               padding: const EdgeInsets.all(3),
-              child: UserAvatar(
-                imageUrl: photoUrl,
-                name: name,
-                size: 40,
-              ),
+              child: UserAvatar(imageUrl: photoUrl, name: name, size: 40),
             ),
           ),
         ),

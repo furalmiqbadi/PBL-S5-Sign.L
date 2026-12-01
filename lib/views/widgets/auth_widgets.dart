@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -206,15 +206,6 @@ class PrimaryButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: enabled ? AppColors.primary : AppColors.textMuted,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: pink.withValues(alpha: 0.24),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
           ),
           child: InkWell(
             onTap: onTap,

@@ -11,11 +11,10 @@ import '../services/materi_service.dart';
 /// (lewat [KuisService]). Tidak ada data dummy.
 class DetailMateriController extends ChangeNotifier {
   DetailMateriController({
-    String? materiId,
+    this._materiId,
     MateriService? materiService,
     KuisService? kuisService,
-  })  : _materiId = materiId,
-        _materiService = materiService ?? MateriService(),
+  })  : _materiService = materiService ?? MateriService(),
         _kuisService = kuisService ?? KuisService();
 
   final String? _materiId;

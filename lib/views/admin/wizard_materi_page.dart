@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
@@ -320,12 +320,12 @@ class _WizardMateriPageState extends State<WizardMateriPage> {
         Text('Kelas kamera materi (opsional)', style: AppTextStyles.labelLarge),
         const SizedBox(height: 4),
         Text(
-          'Pilih satu kelas huruf bila seluruh materi berfokus pada huruf itu. '
+          'Pilih jenis dan kelas untuk latihan kamera materi. '
           'Kosongkan bila materi tidak memakai latihan kamera.',
           style: AppTextStyles.labelXSmall.copyWith(color: AppColors.textMuted),
         ),
         const SizedBox(height: 8),
-        pemilihHuruf(
+        PemilihKelasMl(
           nilai: _kameraHuruf,
           onChanged: (h) => setState(() => _kameraHuruf = h),
         ),
@@ -392,15 +392,16 @@ class _WizardMateriPageState extends State<WizardMateriPage> {
       children: [
         Text('Bagian ${index + 1}', style: AppTextStyles.titleMedium),
         const SizedBox(height: 10),
-        Text('Kelas huruf bagian ini', style: AppTextStyles.labelLarge),
+        Text('Kelas kamera bagian ini', style: AppTextStyles.labelLarge),
         const SizedBox(height: 4),
         Text(
-          'Pilih huruf yang dilatih di bagian ini agar kamera menampilkan isi '
-          'bagian saat huruf tersebut terdeteksi.',
+          'Pilih kelas yang dilatih di bagian ini agar kamera menampilkan isi '
+          'bagian saat kelas tersebut terdeteksi.',
           style: AppTextStyles.labelXSmall.copyWith(color: AppColors.textMuted),
         ),
         const SizedBox(height: 8),
-        pemilihHuruf(
+        PemilihKelasMl(
+          key: ObjectKey(b),
           nilai: b.huruf,
           onChanged: (h) => setState(() => b.huruf = h),
         ),
@@ -551,7 +552,7 @@ class _WizardMateriPageState extends State<WizardMateriPage> {
           judul: _judul.text.trim(),
           deskripsi: _deskripsi.text,
           meta: '$_jumlahBagian bagian'
-              '${_kameraHuruf == null ? '' : ' • kamera huruf $_kameraHuruf'}',
+              '${_kameraHuruf == null ? '' : ' • kelas kamera $_kameraHuruf'}',
         ),
         const SizedBox(height: 16),
         for (var i = 0; i < _bagian.length; i++)
@@ -872,7 +873,7 @@ class _EditMateriAdminPageState extends State<EditMateriAdminPage> {
                 Text('Kelas kamera materi (opsional)',
                     style: AppTextStyles.labelLarge),
                 const SizedBox(height: 8),
-                pemilihHuruf(
+                PemilihKelasMl(
                   nilai: _kameraHuruf,
                   onChanged: (h) => setState(() => _kameraHuruf = h),
                 ),
@@ -1195,9 +1196,9 @@ class _EditBagianMateriPageState extends State<EditBagianMateriPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
-          Text('Kelas huruf bagian ini', style: AppTextStyles.labelLarge),
+          Text('Kelas kamera bagian ini', style: AppTextStyles.labelLarge),
           const SizedBox(height: 8),
-          pemilihHuruf(
+          PemilihKelasMl(
             nilai: _huruf,
             onChanged: (h) => setState(() => _huruf = h),
           ),

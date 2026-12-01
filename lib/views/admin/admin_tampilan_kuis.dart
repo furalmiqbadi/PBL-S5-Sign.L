@@ -1,12 +1,13 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_ui.dart';
-import '../../models/gestur_model.dart';
 import 'admin_detail_pages.dart';
+
+export 'pemilih_kelas_ml.dart';
 
 /// Tampilan pratinjau kuis dan bagian materi.
 ///
@@ -164,8 +165,9 @@ Widget kartuSoalPratinjau({
                       color: jawaban == i
                           ? AppColors.success
                           : AppColors.textSecondary,
-                      fontWeight:
-                          jawaban == i ? FontWeight.w700 : FontWeight.w400,
+                      fontWeight: jawaban == i
+                          ? FontWeight.w700
+                          : FontWeight.w400,
                     ),
                   ),
                 ),
@@ -192,40 +194,6 @@ Widget kartuSoalPratinjau({
   );
 }
 
-/// Pemilih kelas huruf untuk satu bagian materi.
-///
-/// Setiap bagian mewakili satu kelas huruf (mis. `A`), sehingga kamera bisa
-/// menampilkan isi bagian yang cocok saat huruf itu terdeteksi.
-Widget pemilihHuruf({
-  required String? nilai,
-  required ValueChanged<String?> onChanged,
-  bool aktif = true,
-}) {
-  return Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
-      for (final h in hurufLatihan)
-        ChoiceChip(
-          label: Text(h),
-          selected: nilai == h,
-          onSelected: aktif ? (_) => onChanged(nilai == h ? null : h) : null,
-          showCheckmark: false,
-          labelStyle: AppTextStyles.labelMedium.copyWith(
-            color: nilai == h ? AppColors.textOnPrimary : AppColors.textPrimary,
-            fontWeight: nilai == h ? FontWeight.w700 : FontWeight.w500,
-          ),
-          selectedColor: AppColors.primary,
-          backgroundColor: AppColors.surfaceMuted,
-          side: BorderSide.none,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-          ),
-        ),
-    ],
-  );
-}
-
 /// Kartu satu bagian materi: judul, isi, foto, dan penanda video.
 Widget kartuBagianPratinjau({
   required int nomor,
@@ -246,8 +214,9 @@ Widget kartuBagianPratinjau({
             Expanded(
               child: Text(
                 'Bagian $nomor${judul.trim().isEmpty ? '' : ' • ${judul.trim()}'}',
-                style: AppTextStyles.labelMedium
-                    .copyWith(fontWeight: FontWeight.w700),
+                style: AppTextStyles.labelMedium.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             if (huruf != null && huruf.isNotEmpty)
@@ -266,11 +235,7 @@ Widget kartuBagianPratinjau({
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadii.sm),
-            child: gambarPratinjau(
-              lokal: fotoLokal,
-              url: fotoUrl,
-              tinggi: 120,
-            ),
+            child: gambarPratinjau(lokal: fotoLokal, url: fotoUrl, tinggi: 120),
           ),
         ],
         if (videoUrl != null) ...[

@@ -27,6 +27,7 @@ class ChatController extends ChangeNotifier {
   // --- State daftar kontak untuk pesan baru ---
   List<ChatContact> contacts = [];
   bool isLoadingContacts = false;
+  String? contactsErrorMessage;
 
   // --- State ruang percakapan aktif ---
   ChatRoom? activeRoom;
@@ -100,12 +101,14 @@ class ChatController extends ChangeNotifier {
 
   Future<void> loadContacts() async {
     isLoadingContacts = true;
+    contactsErrorMessage = null;
     notifyListeners();
 
     try {
       contacts = await _service.getContacts();
     } catch (e) {
       contacts = [];
+      contactsErrorMessage = 'Kontak gagal dimuat.';
     } finally {
       isLoadingContacts = false;
       notifyListeners();

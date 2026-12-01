@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/app_colors.dart';
@@ -39,6 +39,7 @@ class SectionHeader extends StatelessWidget {
 
   /// Judul bagian.
   final String title;
+  final Widget? titleWidget;
 
   /// Widget opsional sebelum judul (mis. logo aplikasi).
   final Widget? leading;
@@ -57,6 +58,7 @@ class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
     required this.title,
+    this.titleWidget,
     this.leading,
     this.titleStyle,
     this.actions = const [],
@@ -73,18 +75,17 @@ class SectionHeader extends StatelessWidget {
         height: contentHeight,
         child: Row(
           children: [
-            if (leading != null) ...[
-              leading!,
-              const SizedBox(width: 12),
-            ],
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
             // Judul mengisi sisa ruang; aksi mengambil ukuran alaminya.
             Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: displayStyle(context).merge(titleStyle),
-              ),
+              child:
+                  titleWidget ??
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: displayStyle(context).merge(titleStyle),
+                  ),
             ),
             if (actions.isNotEmpty) ...[
               const SizedBox(width: 8),
@@ -143,8 +144,10 @@ class HeaderIconButton extends StatefulWidget {
     this.onTap,
     this.badge,
     this.iconSize = 22,
-  }) : assert(icon != null || svgAsset != null,
-            'Isi salah satu: icon atau svgAsset.');
+  }) : assert(
+         icon != null || svgAsset != null,
+         'Isi salah satu: icon atau svgAsset.',
+       );
 
   @override
   State<HeaderIconButton> createState() => _HeaderIconButtonState();
@@ -183,8 +186,9 @@ class _HeaderIconButtonState extends State<HeaderIconButton> {
         color: _active ? AppColors.pinkSoft : AppColors.surface,
         borderRadius: radius,
         border: Border.all(
-          color:
-              _active ? accentColor.withValues(alpha: 0.32) : AppColors.border,
+          color: _active
+              ? accentColor.withValues(alpha: 0.32)
+              : AppColors.border,
         ),
         boxShadow: _active ? AppShadows.card : AppShadows.soft,
       ),
@@ -225,8 +229,10 @@ class _HeaderIconButtonState extends State<HeaderIconButton> {
               decoration: BoxDecoration(
                 color: accentColor,
                 borderRadius: BorderRadius.circular(AppRadii.pill),
-                border:
-                    Border.all(color: theme.colorScheme.surface, width: 1.5),
+                border: Border.all(
+                  color: theme.colorScheme.surface,
+                  width: 1.5,
+                ),
               ),
               child: Text(
                 widget.badge!,

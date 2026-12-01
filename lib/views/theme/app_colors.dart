@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Palet warna resmi Sign.L, diambil dari logo aplikasi:
 /// biru (tangan kiri dan buku), toska (tangan kanan), kuning (balon bicara).
@@ -10,21 +10,21 @@ class AppColors {
 
   // --- Warna inti brand ---
   static const Color primary =
-      Color(0xFF0062EE); // Biru logo; kontras putih 5.3:1
+      Color(0xFF174FAD); // Biru utama
   static const Color secondary =
-      Color(0xFF0BB59E); // Toska (diamond, aksen kedua)
-  static const Color tertiary = Color(0xFFF59E0B); // Kuning-amber (streak)
+      Color(0xFF087A6B); // Toska (diamond, aksen kedua)
+  static const Color tertiary = Color(0xFF976300); // Kuning-amber (streak)
   static const Color neutral = Color(0xFF334155); // Slate (ikon nonaktif)
 
   // --- Permukaan & latar ---
   static const Color background =
-      Color(0xFFF6F8FC); // Latar kanvas M3 sejuk agar kartu putih menonjol
+      Color(0xFFF6F7F9); // Latar kanvas M3 sejuk agar kartu putih menonjol
   static const Color surface = Color(0xFFFFFFFF);
   static const Color surfaceTonal = Color(0xFFEEF3FA);
   static const Color fieldFill =
       Color(0xFFF3F6FB); // Isi kolom input di atas latar putih
   static const Color surfaceMuted = Color(0xFFF1F4F9);
-  static const Color border = Color(0xFFE5EAF2);
+  static const Color border = Color(0xFFDCE2EA);
   static const Color dangerSoft = Color(0xFFFEE2E2);
 
   // --- Aksen lembut ---
@@ -42,17 +42,17 @@ class AppColors {
   // --- Teks ---
   static const Color textPrimary = Color(0xFF0F172A);
   static const Color textSecondary = Color(0xFF5B6676);
-  static const Color textMuted = Color(0xFF8A94A3);
+  static const Color textMuted = Color(0xFF5E6A7A);
   static const Color textOnPrimary = Color(0xFFFFFFFF);
 
   // --- Status ---
-  static const Color success = Color(0xFF2E9E5B);
-  static const Color warning = Color(0xFFF97316);
-  static const Color danger = Color(0xFFE53950); // Merah (heart)
+  static const Color success = Color(0xFF167543);
+  static const Color warning = Color(0xFF9A4C08);
+  static const Color danger = Color(0xFFBB2941); // Merah (heart)
 
   /// Gradasi khas Sign.L (biru → toska, seperti logo) — dipakai tombol tengah navbar.
-  static const Color brandGradientStart = Color(0xFF0062EE);
-  static const Color brandGradientEnd = Color(0xFF0BB59E);
+  static const Color brandGradientStart = Color(0xFF174FAD);
+  static const Color brandGradientEnd = Color(0xFF087A6B);
 
   static const LinearGradient brandGradient = LinearGradient(
     colors: [brandGradientStart, brandGradientEnd],

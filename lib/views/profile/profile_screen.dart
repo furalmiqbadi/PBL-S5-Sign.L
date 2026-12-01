@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/bab_model.dart';
 import '../../models/nama_tampil.dart';
@@ -11,7 +11,6 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/app_bottom_nav_bar.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/user_avatar.dart';
 
@@ -376,7 +375,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: LiquidGlassCard(
+        child: AppCard(
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
           borderRadius: AppRadii.lg,
           child: Column(

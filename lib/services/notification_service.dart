@@ -15,9 +15,8 @@ class NotificationService {
   /// Sumber data kustom untuk pengujian (menggantikan tabel `notifications`).
   final List<AppNotification>? _seed;
 
-  NotificationService({SupabaseClient? client, List<AppNotification>? seed})
-      : _customClient = client,
-        _seed = seed;
+  NotificationService({SupabaseClient? client, this._seed})
+      : _customClient = client;
 
   static const String _kolom =
       'id, title, body, category, is_read, created_at, action_label, avatar_url, target_type, target_id';

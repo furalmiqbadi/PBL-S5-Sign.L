@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'package:video_player/video_player.dart';
 
 import '../../models/gestur_model.dart';
@@ -38,6 +39,7 @@ class _CameraScreenState extends State<CameraScreen> {
   CameraController? _controller;
   bool _menyiapkan = true;
   bool _memproses = false;
+  bool _memilihFoto = false;
   String? _error;
 
   /// Sisa hitung mundur sebelum foto diambil. Null = tidak sedang menghitung.
@@ -110,21 +112,7 @@ class _CameraScreenState extends State<CameraScreen> {
   Future<void> _mulaiDeteksi() async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
-    if (_memproses || _menghitung != null) return;
-
-    if (!MlService.instance.siap) {
-      final siap = await MlService.instance.siapkan();
-      if (!mounted) return;
-      if (!siap) {
-        showAppSnackBar(
-          context,
-          MlService.instance.pesanGagal ?? 'Model deteksi belum tersedia.',
-          type: AppSnackType.warning,
-        );
-        return;
-      }
-      setState(() {});
-    }
+    if (_memproses || _memilihFoto || _menghitung != null) return;
 
     setState(() {
       _foto = null;
@@ -153,16 +141,46 @@ class _CameraScreenState extends State<CameraScreen> {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
 
-    setState(() => _memproses = true);
+    await _prosesFoto(controller.takePicture);
+  }
+
+  Future<void> _pilihFoto() async {
+    setState(() => _memilihFoto = true);
     try {
-      final foto = await controller.takePicture();
+      final foto = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (!mounted || foto == null) return;
+      await _prosesFoto(() async => foto);
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Foto dari galeri tidak bisa dibuka. Coba foto lain.',
+        type: AppSnackType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _memilihFoto = false);
+    }
+  }
+
+  Future<void> _prosesFoto(Future<XFile> Function() ambil) async {
+    setState(() {
+      _memproses = true;
+      _hasil = null;
+      _foto = null;
+    });
+    try {
+      final foto = await ambil();
       if (!mounted) return;
       // Pratinjau foto langsung tampil sebelum laporan benar/salah keluar.
       setState(() => _foto = foto);
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      final ml = MlService.instance;
+      if (!await ml.siapkan()) {
+        throw ModelTidakTersedia(
+          ml.pesanGagal ?? 'Model deteksi belum tersedia.',
+        );
+      }
       if (!mounted) return;
-
-      final hasil = await MlService.instance.deteksi(
+      final hasil = await ml.deteksi(
         foto.path,
         target: widget.huruf,
       );
@@ -350,7 +368,8 @@ class _CameraScreenState extends State<CameraScreen> {
         child: CircularProgressIndicator(color: Colors.white),
       );
     }
-    if (_error != null || controller == null) {
+    final foto = _foto;
+    if (foto == null && (_error != null || controller == null)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -374,7 +393,6 @@ class _CameraScreenState extends State<CameraScreen> {
         ),
       );
     }
-    final foto = _foto;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -384,7 +402,7 @@ class _CameraScreenState extends State<CameraScreen> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppRadii.xl),
               child: foto == null
-                  ? CameraPreview(controller)
+                  ? CameraPreview(controller!)
                   : Image.file(
                       File(foto.path),
                       fit: BoxFit.cover,
@@ -499,12 +517,14 @@ class _CameraScreenState extends State<CameraScreen> {
   Widget _buildPanel() {
     final hasil = _hasil;
     final cocok = hasil != null && hasil.huruf == widget.huruf.toUpperCase();
-    final sibuk = _memproses || _menghitung != null;
+    final sibuk = _memproses || _memilihFoto || _menghitung != null;
     final warnaHasil = cocok ? AppColors.success : AppColors.tertiary;
 
     final String label;
     if (_menghitung != null) {
       label = 'Bersiap…';
+    } else if (_memilihFoto) {
+      label = 'Memilih foto?';
     } else if (_memproses) {
       label = _foto == null ? 'Mengambil foto…' : 'Menilai…';
     } else if (_foto != null) {
@@ -608,7 +628,7 @@ class _CameraScreenState extends State<CameraScreen> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton.icon(
-              onPressed: sibuk ? null : _mulaiDeteksi,
+              onPressed: sibuk || _controller == null ? null : _mulaiDeteksi,
               icon: sibuk
                   ? const SizedBox(
                       width: 18,
@@ -625,6 +645,15 @@ class _CameraScreenState extends State<CameraScreen> {
                       size: 20,
                     ),
               label: Text(label),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: sibuk ? null : _pilihFoto,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Pilih Foto dari Galeri'),
             ),
           ),
         ],

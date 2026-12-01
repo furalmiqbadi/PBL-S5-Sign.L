@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/chat_controller.dart';
@@ -11,6 +11,7 @@ import 'chat/chat_list_view.dart';
 import 'friend/friend_page.dart';
 import 'home/home_page.dart';
 import 'home/kuis_page.dart';
+import 'home/katalog_materi_page.dart';
 import 'home/materi_page.dart';
 import 'komunitas/komunitas_page.dart';
 import 'profile/profile_screen.dart';
@@ -92,43 +93,38 @@ class _MainShellState extends State<MainShell> {
       activeIcon: Icons.assignment_rounded,
       label: 'Kuis',
     ),
-    AppNavItem(
-      svgAsset: 'assets/images/komunitas.svg',
-      label: 'Komunitas',
-    ),
+    AppNavItem(svgAsset: 'assets/images/komunitas.svg', label: 'Komunitas'),
   ];
 
   List<AppNavItem> get _items => [
-        ..._itemsDasar,
-        AppNavItem(
-          imageUrl: _profil?.avatarUrl,
-          name: (_profil?.nama.isNotEmpty ?? false)
-              ? _profil!.nama
-              : labelNamaNetral,
-        ),
-      ];
+    ..._itemsDasar,
+    AppNavItem(
+      imageUrl: _profil?.avatarUrl,
+      name: (_profil?.nama.isNotEmpty ?? false)
+          ? _profil!.nama
+          : labelNamaNetral,
+    ),
+  ];
 
   void _openChat(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ChatListScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const ChatListScreen()));
   }
 
   void _openTeman(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const FriendPage()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const FriendPage()));
   }
 
   void _openSettings(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SettingScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const SettingScreen()));
   }
 
   List<Widget> _buildPages(BuildContext context) {
     return [
       HomePage(
+        onOpenQuiz: () => _goTo(1),
         onOpenCommunity: () => _goTo(3), // Indeks 3: Komunitas
         onOpenProfile: () => _goTo(4), // Indeks 4: Profil
       ),
@@ -139,7 +135,7 @@ class _MainShellState extends State<MainShell> {
       ),
       const _HeaderPage(
         header: MateriHeader(),
-        body: MateriPage(),
+        body: KatalogMateriPage(daftarLama: MateriPage()),
       ),
       _HeaderPage(
         header: Consumer2<ChatController, FriendController>(

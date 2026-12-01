@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'gambar_jaringan.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -63,18 +65,21 @@ class UserAvatar extends StatelessWidget {
                 child: isGroup
                     ? _groupPlaceholder()
                     : (imageUrl != null && imageUrl!.isNotEmpty
-                        ? Image.network(
-                            imageUrl!,
-                            fit: BoxFit.cover,
-                            cacheWidth: cacheSize,
-                            gaplessPlayback: true,
-                            errorBuilder: (_, __, ___) => _initialPlaceholder(),
-                            loadingBuilder: (context, child, progress) {
-                              if (progress == null) return child;
-                              return _initialPlaceholder();
-                            },
-                          )
-                        : _initialPlaceholder()),
+                          ? Image(
+                              image: gambarJaringan(
+                                imageUrl!,
+                                cacheWidth: cacheSize,
+                              ),
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, __, ___) =>
+                                  _initialPlaceholder(),
+                              frameBuilder: (_, child, frame, synchronous) =>
+                                  frame != null || synchronous
+                                  ? child
+                                  : _initialPlaceholder(),
+                            )
+                          : _initialPlaceholder()),
               ),
             ),
           ),

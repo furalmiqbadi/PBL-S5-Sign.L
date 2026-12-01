@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
@@ -18,21 +18,8 @@ class AppRadii {
 class AppShadows {
   AppShadows._();
 
-  static const List<BoxShadow> card = [
-    BoxShadow(
-      color: Color(0x0A0F172A),
-      blurRadius: 16,
-      offset: Offset(0, 4),
-    ),
-  ];
-
-  static const List<BoxShadow> soft = [
-    BoxShadow(
-      color: Color(0x080F172A),
-      blurRadius: 12,
-      offset: Offset(0, 2),
-    ),
-  ];
+  static const List<BoxShadow> card = [];
+  static const List<BoxShadow> soft = [];
 
   static const List<BoxShadow> floating = [
     BoxShadow(

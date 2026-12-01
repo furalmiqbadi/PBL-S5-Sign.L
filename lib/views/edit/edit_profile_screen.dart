@@ -1,7 +1,8 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:koni_jxl_flutter/koni_jxl_flutter.dart';
 
 import '../../models/nama_tampil.dart';
 import '../../models/profil_model.dart';
@@ -11,6 +12,7 @@ import '../../services/profil_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/gambar_jaringan.dart';
 
 /// Halaman Edit Profil Sign-L
 /// Sesuai referensi Figma & Stitch:
@@ -144,8 +146,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   ];
 
   ImageProvider<Object>? get _avatarImage {
-    if (_avatarPath != null) return FileImage(File(_avatarPath!));
-    if (_avatarUrl.isNotEmpty) return NetworkImage(_avatarUrl);
+    if (_avatarPath != null) return JxlImageProvider.file(File(_avatarPath!));
+    if (_avatarUrl.isNotEmpty) return gambarJaringan(_avatarUrl);
     return null;
   }
 
@@ -269,19 +271,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         imageQuality: 70,
       );
       if (file == null || !mounted) return;
-      // Simpan sebagai WebP agar file benar-benar kecil.
-      final webpPath = await ImageCompressService.toWebP(
+      // Kompres avatar sebelum menyimpannya.
+      final jxlPath = await ImageCompressService.toJxlUnder1Mb(
         file.path,
         maxWidth: 512,
-        quality: 70,
       );
       if (!mounted) return;
-      setState(() => _avatarPath = webpPath);
+      setState(() => _avatarPath = jxlPath);
     } catch (e) {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        'Gagal membuka kamera/galeri.',
+        'Foto profil tidak bisa diproses. Coba foto lain.',
         type: AppSnackType.error,
       );
     }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../views/theme/app_colors.dart';
 import 'gestur_model.dart';

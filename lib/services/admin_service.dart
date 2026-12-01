@@ -842,7 +842,7 @@ class AdminService {
             objectPath,
             berkas,
             fileOptions: FileOptions(
-              contentType: isVideo ? 'video/mp4' : 'image/webp',
+              contentType: isVideo ? 'video/mp4' : ekstensi == 'jxl' ? 'image/jxl' : 'image/webp',
               upsert: true,
             ),
           );

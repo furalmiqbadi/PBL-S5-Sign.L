@@ -39,12 +39,17 @@ class MlService {
 
   static const String _pathModel = 'assets/ml/model.tflite';
   static const String _pathLabel = 'assets/ml/labels.txt';
+  static const String _pathModelAlfabet = 'assets/ml/bisindo_alfabet.tflite';
+  static const String _pathLabelAlfabet =
+      'assets/ml/labels_bisindo_alfabet.txt';
   static const int _jumlahTitik = 21;
   static const int _fiturPerTangan = _jumlahTitik * 3;
   static const int _ukuranFitur = _fiturPerTangan * 2;
 
   Interpreter? _interpreter;
+  Interpreter? _interpreterAlfabet;
   HandLandmarker? _landmarker;
+  List<String> _labelAlfabet = const [];
   List<String> _label = const [];
   String? _pesanGagal;
   Future<bool>? _memuat;
@@ -61,18 +66,17 @@ class MlService {
 
   Future<bool> _muat() async {
     try {
-      final label = await rootBundle.loadString(_pathLabel);
-      _label = label
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      _label = await _bacaLabel(_pathLabel);
       _interpreter = await Interpreter.fromAsset(_pathModel);
+      final assets = (await AssetManifest.loadFromAssetBundle(rootBundle))
+          .listAssets();
+      if (assets.contains(_pathModelAlfabet) &&
+          assets.contains(_pathLabelAlfabet)) {
+        _labelAlfabet = await _bacaLabel(_pathLabelAlfabet);
+        _interpreterAlfabet = await Interpreter.fromAsset(_pathModelAlfabet);
+      }
       _landmarker = await HandLandmarker.create(
-        HandLandmarkerOptions(
-          model: VisionModels.handLandmarker,
-          numHands: 2,
-        ),
+        HandLandmarkerOptions(model: VisionModels.handLandmarker, numHands: 2),
       );
       return true;
     } catch (e) {
@@ -82,10 +86,21 @@ class MlService {
           'training terbaru ke ML Engineer.';
       _interpreter?.close();
       _interpreter = null;
+      _interpreterAlfabet?.close();
+      _interpreterAlfabet = null;
       return false;
     } finally {
       _memuat = null;
     }
+  }
+
+  Future<List<String>> _bacaLabel(String path) async {
+    final label = await rootBundle.loadString(path);
+    return label
+        .split('\n')
+        .map((e) => e.trim().toUpperCase())
+        .where((e) => e.isNotEmpty)
+        .toList();
   }
 
   /// Menjalankan inferensi pada foto kamera dan mengembalikan huruf paling
@@ -94,11 +109,21 @@ class MlService {
     String pathFoto, {
     required String target,
   }) async {
-    final interpreter = _interpreter;
+    final kelasTarget = target.trim().toUpperCase();
+    final pakaiAlfabet =
+        _interpreterAlfabet != null && RegExp(r'^[A-Z]$').hasMatch(kelasTarget);
+    final interpreter = pakaiAlfabet ? _interpreterAlfabet : _interpreter;
+    final label = pakaiAlfabet ? _labelAlfabet : _label;
     final landmarker = _landmarker;
     if (interpreter == null || landmarker == null) {
       throw ModelTidakTersedia(
         _pesanGagal ?? 'Model deteksi belum siap. Jalankan ulang halaman ini.',
+      );
+    }
+
+    if (!label.contains(kelasTarget)) {
+      throw const ModelTidakTersedia(
+        'Model kamera untuk kelas ini belum tersedia.',
       );
     }
 
@@ -111,7 +136,7 @@ class MlService {
     }
 
     final hasil = await landmarker.detect(VisionImage.fromFile(pathFoto));
-    final fitur = _hitungFitur(hasil);
+    final fitur = pakaiAlfabet ? _fiturAlfabet(hasil) : _hitungFitur(hasil);
     if (fitur == null) {
       throw const ModelTidakTersedia(
         'Tangan tidak terdeteksi. Posisikan tangan di tengah bingkai, '
@@ -127,7 +152,7 @@ class MlService {
         'dengan keluaran [1, jumlah kelas].',
       );
     }
-    if (bentuk[1] != _label.length) {
+    if (bentuk[1] != label.length) {
       throw const ModelTidakTersedia(
         'Jumlah kelas model tidak sama dengan daftar label.',
       );
@@ -136,19 +161,58 @@ class MlService {
     final keluaran = List.generate(1, (_) => List.filled(bentuk[1], 0.0));
     interpreter.run([fitur], keluaran);
 
-    final mentah =
-        (keluaran.first as List).cast<num>().map((e) => e.toDouble()).toList();
+    final mentah = (keluaran.first as List)
+        .cast<num>()
+        .map((e) => e.toDouble())
+        .toList();
     final peluang = _peluang(mentah);
     var terbaik = 0;
     for (var i = 1; i < peluang.length; i++) {
       if (peluang[i] > peluang[terbaik]) terbaik = i;
     }
 
-    final huruf = _label[terbaik].isNotEmpty
-        ? _label[terbaik].toUpperCase()
-        : target.toUpperCase();
+    return HasilDeteksi(huruf: label[terbaik], keyakinan: peluang[terbaik]);
+  }
 
-    return HasilDeteksi(huruf: huruf, keyakinan: peluang[terbaik]);
+  // Format notebook: slot kiri lalu kanan, masing-masing relatif ke wrist.
+  List<double>? _fiturAlfabet(HandLandmarkerResult hasil) {
+    final tangan = hasil.handLandmarks;
+    if (tangan.isEmpty || tangan.length != hasil.handedness.length) return null;
+
+    final fitur = List<double>.filled(_ukuranFitur, 0);
+    final slotTerisi = <int>{};
+    for (var i = 0; i < tangan.length; i++) {
+      final titik = tangan[i];
+      final sisi = hasil.handedness[i].firstOrNull;
+      if (titik.length != _jumlahTitik || sisi == null || sisi.score < 0.6) {
+        return null;
+      }
+      final offset = switch (sisi.categoryName) {
+        'Left' => 0,
+        'Right' => _fiturPerTangan,
+        _ => null,
+      };
+      if (offset == null || !slotTerisi.add(offset)) return null;
+
+      final wrist = titik.first;
+      var skala = 0.0;
+      for (var j = 0; j < titik.length; j++) {
+        final x = titik[j].x - wrist.x;
+        final y = titik[j].y - wrist.y;
+        final z = titik[j].z - wrist.z;
+        final k = offset + j * 3;
+        fitur[k] = x;
+        fitur[k + 1] = y;
+        fitur[k + 2] = z;
+        skala = math.max(skala, math.sqrt(x * x + y * y + z * z));
+      }
+      if (skala > 1e-6) {
+        for (var j = offset; j < offset + _fiturPerTangan; j++) {
+          fitur[j] /= skala;
+        }
+      }
+    }
+    return fitur;
   }
 
   /// Porting `hitung_fitur` dari `mlwebtest/app.py`.
@@ -157,14 +221,15 @@ class MlService {
     final tinggi = hasil.imageHeight.toDouble();
     if (lebar <= 0 || tinggi <= 0 || hasil.handLandmarks.isEmpty) return null;
 
-    final tangan = hasil.handLandmarks
-        .map(
-          (landmarks) => landmarks
-              .map((lm) => [lm.x * lebar, lm.y * tinggi, lm.z * lebar])
-              .toList(),
-        )
-        .toList()
-      ..sort((a, b) => a[0][0].compareTo(b[0][0]));
+    final tangan =
+        hasil.handLandmarks
+            .map(
+              (landmarks) => landmarks
+                  .map((lm) => [lm.x * lebar, lm.y * tinggi, lm.z * lebar])
+                  .toList(),
+            )
+            .toList()
+          ..sort((a, b) => a[0][0].compareTo(b[0][0]));
 
     final origin = List<double>.filled(3, 0);
     for (final pts in tangan) {
@@ -221,6 +286,8 @@ class MlService {
   Future<void> tutup() async {
     _interpreter?.close();
     _interpreter = null;
+    _interpreterAlfabet?.close();
+    _interpreterAlfabet = null;
     final landmarker = _landmarker;
     _landmarker = null;
     await landmarker?.dispose();

@@ -193,15 +193,17 @@ class ProfilService {
       throw Exception('Berkas foto tidak ditemukan. Coba pilih ulang.');
     }
 
-    final namaBerkas = 'avatar_${DateTime.now().millisecondsSinceEpoch}.webp';
+    final jxl = pathLokal.toLowerCase().endsWith('.jxl');
+    final ekstensi = jxl ? 'jxl' : 'webp';
+    final namaBerkas = 'avatar_${DateTime.now().millisecondsSinceEpoch}.$ekstensi';
     final objectPath = '$userId/$namaBerkas';
 
     try {
       await client.storage.from(bucketAvatar).upload(
             objectPath,
             berkas,
-            fileOptions: const FileOptions(
-              contentType: 'image/webp',
+            fileOptions: FileOptions(
+              contentType: jxl ? 'image/jxl' : 'image/webp',
               upsert: true,
             ),
           );

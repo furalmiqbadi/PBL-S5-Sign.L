@@ -1,9 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/nama_tampil.dart';
 import '../../models/profil_model.dart';
 import '../../services/profil_service.dart';
-import '../theme/app_colors.dart';
 import 'app_bottom_nav_bar.dart';
 
 /// Wrapper Sign.L di atas [AppBottomNavBar] milik tim.
@@ -98,13 +97,6 @@ class _SignlNavBarState extends State<SignlNavBar> {
       },
       centerIcon: Icons.menu_book_rounded,
       centerLabel: 'Materi',
-      palette: const NavBarPalette(
-        barColor: AppColors.surface,
-        inactiveColor: AppColors.neutral,
-        activeColor: AppColors.primary,
-        centerGradientStart: AppColors.brandGradientStart,
-        centerGradientEnd: AppColors.brandGradientEnd,
-      ),
     );
   }
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/notification_controller.dart';
@@ -8,6 +8,7 @@ import '../../models/profil_model.dart';
 import '../../services/materi_service.dart';
 import '../../services/post_service.dart';
 import '../../services/profil_service.dart';
+import '../camera/camera_screen.dart';
 import '../chat/chat_list_view.dart';
 import '../komunitas/komunitas_page.dart';
 import '../notification/notification_view.dart';
@@ -17,9 +18,9 @@ import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/home_header.dart';
 import '../widgets/leaderboard.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/user_avatar.dart';
 import 'detail_materi_page.dart';
+import 'kuis_page.dart';
 
 /// Halaman Beranda: sapaan, statistik belajar, lanjut belajar, ringkasan
 /// komunitas, dan papan peringkat.
@@ -29,11 +30,13 @@ import 'detail_materi_page.dart';
 class HomePage extends StatefulWidget {
   final VoidCallback? onOpenCommunity;
   final VoidCallback? onOpenProfile;
+  final VoidCallback? onOpenQuiz;
 
   const HomePage({
     super.key,
     this.onOpenCommunity,
     this.onOpenProfile,
+    this.onOpenQuiz,
   });
 
   @override
@@ -69,13 +72,11 @@ class _HomePageState extends State<HomePage> {
   Future<void> _muat({bool force = false}) async {
     // Semua permintaan dijalankan paralel supaya Beranda tampil lebih cepat.
     final profilFuture = _profilService.profilSaya(force: force);
-    final babFuture = _materiService.fetchBabList().catchError(
-          (_) => <Bab>[],
-        );
+    final babFuture = _materiService.fetchBabList().catchError((_) => <Bab>[]);
     final postsFuture = _postService.fetchTerbaru(batas: 3);
-    final papanFuture = _profilService.fetchLeaderboard(batas: 3).catchError(
-          (_) => <ProfilPengguna>[],
-        );
+    final papanFuture = _profilService
+        .fetchLeaderboard(batas: 3)
+        .catchError((_) => <ProfilPengguna>[]);
 
     final profil = await profilFuture;
     final bab = await babFuture;
@@ -185,9 +186,17 @@ class _HomePageState extends State<HomePage> {
                   child: Center(child: CircularProgressIndicator()),
                 )
               else ...[
-                _buildStatsBar(),
-                const SizedBox(height: 20),
+                Text('Lanjutkan belajar', style: AppTextStyles.titleLarge),
+                const SizedBox(height: 8),
                 _buildContinueLearningCard(),
+                const SizedBox(height: 20),
+                Text('Latihan', style: AppTextStyles.titleLarge),
+                const SizedBox(height: 8),
+                _buildPracticeCard(),
+                const SizedBox(height: 20),
+                Text('Progres kamu', style: AppTextStyles.titleLarge),
+                const SizedBox(height: 8),
+                _buildStatsBar(),
                 const SizedBox(height: 20),
                 _buildCommunitySnippetCard(),
                 const SizedBox(height: 20),
@@ -216,22 +225,38 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildStatsBar() {
-    return LiquidGlassCard(
+    return AppCard(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
       borderRadius: AppRadii.lg,
       child: Row(
         children: [
-          _buildStatItem(Icons.local_fire_department_rounded,
-              AppColors.tertiary, 'Streak', '${_profil?.streak ?? 0} Hari'),
+          _buildStatItem(
+            Icons.local_fire_department_rounded,
+            AppColors.tertiary,
+            'Streak',
+            '${_profil?.streak ?? 0} Hari',
+          ),
           _buildStatDivider(),
-          _buildStatItem(Icons.bolt_rounded, AppColors.primary, 'XP',
-              ProfilPengguna.formatAngka(_profil?.xp ?? 0)),
+          _buildStatItem(
+            Icons.bolt_rounded,
+            AppColors.primary,
+            'XP',
+            ProfilPengguna.formatAngka(_profil?.xp ?? 0),
+          ),
           _buildStatDivider(),
-          _buildStatItem(Icons.diamond_rounded, AppColors.secondary, 'Poin',
-              ProfilPengguna.formatAngka(_profil?.points ?? 0)),
+          _buildStatItem(
+            Icons.diamond_rounded,
+            AppColors.secondary,
+            'Poin',
+            ProfilPengguna.formatAngka(_profil?.points ?? 0),
+          ),
           _buildStatDivider(),
-          _buildStatItem(Icons.auto_stories_rounded, AppColors.info, 'Modul',
-              '$_modulSelesai/${_bab.length}'),
+          _buildStatItem(
+            Icons.auto_stories_rounded,
+            AppColors.info,
+            'Modul',
+            '$_modulSelesai/${_bab.length}',
+          ),
         ],
       ),
     );
@@ -241,7 +266,11 @@ class _HomePageState extends State<HomePage> {
       Container(width: 1, height: 28, color: AppColors.border);
 
   Widget _buildStatItem(
-      IconData icon, Color iconColor, String label, String value) {
+    IconData icon,
+    Color iconColor,
+    String label,
+    String value,
+  ) {
     return Expanded(
       child: Center(
         child: FittedBox(
@@ -263,13 +292,16 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Text(
                     label,
-                    style: AppTextStyles.labelSmall
-                        .copyWith(color: AppColors.textSecondary, fontSize: 10),
+                    style: AppTextStyles.labelSmall.copyWith(
+                      color: AppColors.textSecondary,
+                      fontSize: 10,
+                    ),
                   ),
                   Text(
                     value,
-                    style: AppTextStyles.labelMedium
-                        .copyWith(fontWeight: FontWeight.bold),
+                    style: AppTextStyles.labelMedium.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ],
               ),
@@ -282,124 +314,79 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildContinueLearningCard() {
     final bab = _babAktif;
-    final percent = bab == null ? 0.0 : bab.progress;
-    final percentText = '${(percent * 100).round()}% Selesai';
-    final judul =
-        bab == null ? 'Belum ada materi' : 'Bab ${bab.number}: ${bab.title}';
-    final keterangan = bab == null
-        ? 'Materi akan muncul di sini setelah admin menambahkannya.'
-        : bab.progressText;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.18),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.10),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
+    if (bab == null) {
+      return const AppCard(child: Text('Belum ada materi yang tersedia.'));
+    }
+    final gambar = bab.gambarUrl;
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      borderRadius: AppRadii.md,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (gambar != null && gambar.isNotEmpty)
+            Image.network(
+              gambar,
+              height: 104,
+              fit: BoxFit.cover,
+              frameBuilder: (context, child, frame, synchronous) =>
+                  frame == null && !synchronous
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadii.sm),
+                        child: child,
+                      ),
+                    ),
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          Text(bab.title, style: AppTextStyles.titleLarge),
+          const SizedBox(height: 4),
+          Text(bab.progressText, style: AppTextStyles.bodySmall),
+          const SizedBox(height: 10),
+          LinearProgressIndicator(
+            value: bab.progress,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            semanticsLabel: 'Progres materi',
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _continueLearning,
+            child: const Text('Lanjut belajar'),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPracticeCard() {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      borderRadius: AppRadii.md,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.play_circle_outline,
-                      color: AppColors.primary, size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    'LANJUTKAN BELAJAR',
-                    style: AppTextStyles.labelMedium.copyWith(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                percentText,
-                style: AppTextStyles.labelMedium.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
+          ListTile(
+            leading: const Icon(Icons.videocam_outlined),
+            title: const Text('Latihan kamera'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const CameraScreen())),
           ),
-          const SizedBox(height: 16),
-          Text(
-            judul,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.titleLarge.copyWith(
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            keterangan,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.bodyMedium.copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 8,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                    color: AppColors.pinkSoft,
-                  ),
-                  child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: percent,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                        color: AppColors.primary,
-                      ),
-                    ),
+          const Divider(indent: 16, endIndent: 16),
+          ListTile(
+            leading: const Icon(Icons.assignment_outlined),
+            title: const Text('Kuis'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap:
+                widget.onOpenQuiz ??
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        const Scaffold(body: SafeArea(child: KuisPage())),
                   ),
                 ),
-              ),
-              const SizedBox(width: 20),
-              AppCard(
-                onTap: _continueLearning,
-                color: AppColors.primary,
-                borderColor: Colors.transparent,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                borderRadius: AppRadii.md,
-                shadows: AppShadows.floating,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.play_arrow_rounded,
-                        color: AppColors.textOnPrimary, size: 18),
-                    const SizedBox(width: 8),
-                    Text('Lanjut',
-                        style: AppTextStyles.labelLarge.copyWith(
-                          color: AppColors.textOnPrimary,
-                          fontWeight: FontWeight.w700,
-                        )),
-                  ],
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -433,8 +420,11 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(Icons.arrow_forward_rounded,
-                  size: 15, color: AppColors.primary),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                size: 15,
+                color: AppColors.primary,
+              ),
             ],
           ),
         ),
@@ -455,15 +445,19 @@ class _HomePageState extends State<HomePage> {
                   color: AppColors.pinkSoft,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
-                child: const Icon(Icons.forum_outlined,
-                    color: AppColors.primary, size: 19),
+                child: const Icon(
+                  Icons.forum_outlined,
+                  color: AppColors.primary,
+                  size: 19,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Komunitas',
-                  style: AppTextStyles.titleMedium
-                      .copyWith(fontWeight: FontWeight.w700),
+                  style: AppTextStyles.titleMedium.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               _buildSectionLink('Lihat semua', _openCommunity),
@@ -476,8 +470,9 @@ class _HomePageState extends State<HomePage> {
               child: Text(
                 'Belum ada kiriman komunitas.',
                 textAlign: TextAlign.center,
-                style: AppTextStyles.bodySmall
-                    .copyWith(color: AppColors.textMuted),
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: AppColors.textMuted,
+                ),
               ),
             )
           else ...[
@@ -548,34 +543,41 @@ class _HomePageState extends State<HomePage> {
                     Expanded(
                       child: Text(
                         post.namaTampil,
-                        style: AppTextStyles.labelMedium
-                            .copyWith(fontWeight: FontWeight.w700),
+                        style: AppTextStyles.labelMedium.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     Text(
                       formatWaktuSingkat(post.dibuat),
-                      style: AppTextStyles.labelSmall
-                          .copyWith(color: AppColors.textSecondary),
+                      style: AppTextStyles.labelSmall.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
                 Text(
                   post.konten.isEmpty ? 'Kiriman media' : post.konten,
-                  style: AppTextStyles.bodySmall
-                      .copyWith(color: AppColors.textPrimary),
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 Row(
                   children: [
-                    const Icon(Icons.chat_bubble_outline_rounded,
-                        color: AppColors.textMuted, size: 14),
+                    const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      color: AppColors.textMuted,
+                      size: 14,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       'Buka komunitas',
-                      style: AppTextStyles.labelSmall
-                          .copyWith(color: AppColors.textSecondary),
+                      style: AppTextStyles.labelSmall.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -600,15 +602,19 @@ class _HomePageState extends State<HomePage> {
                   color: AppColors.orangeSoft,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
-                child: const Icon(Icons.emoji_events_outlined,
-                    color: AppColors.tertiary, size: 19),
+                child: const Icon(
+                  Icons.emoji_events_outlined,
+                  color: AppColors.tertiary,
+                  size: 19,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Papan Peringkat',
-                  style: AppTextStyles.titleMedium
-                      .copyWith(fontWeight: FontWeight.w700),
+                  style: AppTextStyles.titleMedium.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               _buildSectionLink('Lihat peringkat', _openLeaderboard),
@@ -621,8 +627,9 @@ class _HomePageState extends State<HomePage> {
               child: Text(
                 'Belum ada peringkat.',
                 textAlign: TextAlign.center,
-                style: AppTextStyles.bodySmall
-                    .copyWith(color: AppColors.textMuted),
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: AppColors.textMuted,
+                ),
               ),
             )
           else
@@ -662,11 +669,7 @@ class _HomePageState extends State<HomePage> {
           Icon(Icons.military_tech, color: medalColor, size: 28),
           const SizedBox(width: 12),
           if (isMe) ...[
-            UserAvatar(
-              imageUrl: _avatar,
-              name: _nama,
-              size: 32,
-            ),
+            UserAvatar(imageUrl: _avatar, name: _nama, size: 32),
             const SizedBox(width: 12),
           ],
           Expanded(
@@ -682,8 +685,9 @@ class _HomePageState extends State<HomePage> {
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.labelLarge.copyWith(
                           fontWeight: FontWeight.bold,
-                          color:
-                              isMe ? AppColors.primary : AppColors.textPrimary,
+                          color: isMe
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
                         ),
                       ),
                     ),
@@ -691,7 +695,9 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           borderRadius: BorderRadius.circular(8),
@@ -699,9 +705,10 @@ class _HomePageState extends State<HomePage> {
                         child: const Text(
                           'Kamu',
                           style: TextStyle(
-                              color: AppColors.textOnPrimary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold),
+                            color: AppColors.textOnPrimary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],
@@ -720,13 +727,16 @@ class _HomePageState extends State<HomePage> {
           ),
           Row(
             children: [
-              Icon(Icons.bolt,
-                  color: isMe ? AppColors.primary : AppColors.secondary,
-                  size: 16),
+              Icon(
+                Icons.bolt,
+                color: isMe ? AppColors.primary : AppColors.secondary,
+                size: 16,
+              ),
               Text(
                 '${ProfilPengguna.formatAngka(nilai)} XP',
-                style: AppTextStyles.labelMedium
-                    .copyWith(fontWeight: FontWeight.bold),
+                style: AppTextStyles.labelMedium.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ],
           ),

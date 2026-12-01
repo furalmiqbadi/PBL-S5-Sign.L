@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../../models/gestur_model.dart';
@@ -15,57 +16,16 @@ class GesturDescriptionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Judul + badge
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'HURUF ${gestur.huruf}',
-                style: AppTextStyles.headlineSmall.copyWith(
-                  fontSize: 19,
-                  color: AppColors.primary,
-                  letterSpacing: 0.47,
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.pinkSoft,
-                  borderRadius: BorderRadius.circular(9999),
-                ),
-                child: Text(
-                  gestur.badgeLabel,
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            'Bentuk tangan untuk ${gestur.huruf}',
+            style: AppTextStyles.titleLarge,
           ),
           const SizedBox(height: 12),
-          // Label deskripsi
-          Text(
-            'DESKRIPSI BENTUK TANGAN',
-            style: AppTextStyles.labelMedium.copyWith(
-              color: AppColors.textSecondary,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.60,
-            ),
-          ),
-          const SizedBox(height: 8),
           // Daftar langkah
           ...gestur.deskripsiLangkah.map(
             (langkah) => Padding(
@@ -88,9 +48,7 @@ class GesturDescriptionCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       langkah,
-                      style: AppTextStyles.bodySmall.copyWith(
-                        height: 1.63,
-                      ),
+                      style: AppTextStyles.bodyMedium.copyWith(height: 1.63),
                     ),
                   ),
                 ],

@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -32,8 +31,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Halaman Login tampil secara default dengan input dan tombol',
-      (WidgetTester tester) async {
+  testWidgets('Halaman Login tampil secara default dengan input dan tombol', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(const SignLApp());
 
     // Memastikan halaman Login dirender
@@ -52,8 +52,9 @@ void main() {
     expect(find.byType(RegisterPage), findsOneWidget);
   });
 
-  testWidgets('Login menolak email dan kata sandi kosong',
-      (WidgetTester tester) async {
+  testWidgets('Login menolak email dan kata sandi kosong', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(const SignLApp());
 
     await tester.ensureVisible(find.text('Masuk'));
@@ -69,16 +70,18 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Tautan reset kata sandi membuka halaman kata sandi baru',
-      (WidgetTester tester) async {
+  testWidgets('Tautan reset kata sandi membuka halaman kata sandi baru', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(const SignLApp(openedFromRecovery: true));
 
     expect(find.byType(ResetPage), findsOneWidget);
     expect(find.text('Buat Kata Sandi Baru'), findsOneWidget);
   });
 
-  testWidgets('Kerangka utama tampil dengan navbar',
-      (WidgetTester tester) async {
+  testWidgets('Kerangka utama tampil dengan navbar', (
+    WidgetTester tester,
+  ) async {
     await bukaMainShell(tester);
 
     // Navbar dengan 4 item + tombol tengah harus dirender.
@@ -88,47 +91,46 @@ void main() {
     expect(find.text('Beranda'), findsWidgets);
   });
 
-  testWidgets('Navbar berpindah tab saat item ditekan',
-      (WidgetTester tester) async {
+  testWidgets('Navbar berpindah tab saat item ditekan', (
+    WidgetTester tester,
+  ) async {
     await bukaMainShell(tester);
 
-    // Label hanya muncul saat aktif, jadi tab Kuis ditekan lewat ikonnya.
-    await tester.tap(find.byIcon(Icons.assignment_outlined));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBottomNavBar),
+        matching: find.text('Kuis'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Kuis'), findsWidgets);
   });
 
-  testWidgets('Label tombol tengah muncul saat aktif atau ditekan',
-      (WidgetTester tester) async {
+  testWidgets('Label Materi selalu terlihat dan membuka tab', (
+    WidgetTester tester,
+  ) async {
     await bukaMainShell(tester);
-
-    // Beranda aktif -> tab tengah (Materi) tidak berlabel.
-    expect(find.text('Materi'), findsNothing);
-
-    // Tekan dan tahan tombol tengah -> label muncul.
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byIcon(Icons.menu_book_rounded)),
+    final label = find.descendant(
+      of: find.byType(AppBottomNavBar),
+      matching: find.text('Materi'),
     );
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(find.text('Materi'), findsWidgets);
-
-    // Batalkan tekanan (tanpa mengetuk) -> label kembali hilang.
-    await gesture.cancel();
+    expect(label, findsOneWidget);
+    await tester.tap(label);
     await tester.pumpAndSettle();
-    expect(find.text('Materi'), findsNothing);
-
-    // Ketuk tombol tengah -> tab Materi aktif dan labelnya tampil menetap.
-    await tester.tap(find.byIcon(Icons.menu_book_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text('Materi'), findsWidgets);
+    expect(
+      tester
+          .widget<AppBottomNavBar>(find.byType(AppBottomNavBar))
+          .selectedIndex,
+      AppBottomNavBar.centerIndex,
+    );
+    expect(label, findsOneWidget);
   });
 
-  testWidgets('Item foto profil tidak menampilkan label',
-      (WidgetTester tester) async {
+  testWidgets('Item foto profil menampilkan avatar dan label', (
+    WidgetTester tester,
+  ) async {
     await bukaMainShell(tester);
 
-    // Tab Profil di navbar memakai avatar (inisial tanpa foto), bukan ikon
-    // berlabel.
     expect(
       find.descendant(
         of: find.byType(AppBottomNavBar),
@@ -136,7 +138,13 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Profil'), findsNothing); // tanpa label di navbar
+    expect(
+      find.descendant(
+        of: find.byType(AppBottomNavBar),
+        matching: find.text('Profil'),
+      ),
+      findsOneWidget,
+    );
   });
 }
 
@@ -161,21 +169,30 @@ class _MockHttpClient implements HttpClient {
 
   @override
   void addCredentials(
-      Uri url, String realm, HttpClientCredentials credentials) {}
+    Uri url,
+    String realm,
+    HttpClientCredentials credentials,
+  ) {}
   @override
   void addProxyCredentials(
-      String host, int port, String realm, HttpClientCredentials credentials) {}
+    String host,
+    int port,
+    String realm,
+    HttpClientCredentials credentials,
+  ) {}
   @override
   set authenticate(
-      Future<bool> Function(Uri url, String scheme, String? realm)? f) {}
+    Future<bool> Function(Uri url, String scheme, String? realm)? f,
+  ) {}
   @override
   set authenticateProxy(
-      Future<bool> Function(
-              String host, int port, String scheme, String? realm)?
-          f) {}
+    Future<bool> Function(String host, int port, String scheme, String? realm)?
+    f,
+  ) {}
   @override
   set badCertificateCallback(
-      bool Function(X509Certificate cert, String host, int port)? callback) {}
+    bool Function(X509Certificate cert, String host, int port)? callback,
+  ) {}
   @override
   void close({bool force = false}) {}
   @override
