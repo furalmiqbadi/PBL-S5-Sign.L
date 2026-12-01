@@ -132,6 +132,7 @@ class _MainShellState extends State<MainShell> {
         onOpenCommunity: () => _goTo(3), // Indeks 3: Komunitas
         onOpenProfile: () => _goTo(4), // Indeks 4: Profil
       ),
+      // Tab Kuis: daftar kuis diambil dari Supabase (tabel `kuis`).
       const _HeaderPage(
         header: MateriHeader(title: 'Kuis'),
         body: KuisPage(),
