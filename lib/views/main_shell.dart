@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../controllers/chat_controller.dart';
-import '../controllers/profile_controller.dart';
+import '../../controllers/chat_controller.dart';
+import '../../controllers/friend_controller.dart';
+import '../../controllers/notification_controller.dart';
+import '../../models/nama_tampil.dart';
+import '../../models/profil_model.dart';
+import '../../services/profil_service.dart';
 import 'chat/chat_list_view.dart';
+import 'friend/friend_page.dart';
 import 'home/home_page.dart';
 import 'home/kuis_page.dart';
 import 'home/materi_page.dart';
@@ -11,6 +16,7 @@ import 'komunitas/komunitas_page.dart';
 import 'profile/profile_screen.dart';
 import 'setting/setting_screen.dart';
 import 'widgets/app_bottom_nav_bar.dart';
+import 'widgets/app_background.dart';
 import 'widgets/komunitas_header.dart';
 import 'widgets/materi_header.dart';
 import 'widgets/profil_header.dart';
@@ -33,11 +39,29 @@ class _MainShellState extends State<MainShell> {
   late int _index;
   late final PageController _pageController;
 
+  final ProfilService _profilService = ProfilService();
+  ProfilPengguna? _profil;
+
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex;
     _pageController = PageController(initialPage: _index);
+    _muatProfil();
+    // Badge pesan & notifikasi dimuat setelah frame pertama agar layar
+    // utama tampil lebih dulu (tidak menunggu jaringan saat aplikasi dibuka).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ChatController>().loadRooms();
+      context.read<NotificationController>().load();
+      context.read<FriendController>().load();
+    });
+  }
+
+  Future<void> _muatProfil() async {
+    final profil = await _profilService.profilSaya();
+    if (!mounted) return;
+    setState(() => _profil = profil);
   }
 
   @override
@@ -57,27 +81,42 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  List<AppNavItem> _navItems(String? avatarUrl) => [
-        const AppNavItem(
-          icon: Icons.home_outlined,
-          activeIcon: Icons.home_rounded,
-          label: 'Beranda',
+  static const List<AppNavItem> _itemsDasar = [
+    AppNavItem(
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+      label: 'Beranda',
+    ),
+    AppNavItem(
+      icon: Icons.assignment_outlined,
+      activeIcon: Icons.assignment_rounded,
+      label: 'Kuis',
+    ),
+    AppNavItem(
+      svgAsset: 'assets/images/komunitas.svg',
+      label: 'Komunitas',
+    ),
+  ];
+
+  List<AppNavItem> get _items => [
+        ..._itemsDasar,
+        AppNavItem(
+          imageUrl: _profil?.avatarUrl,
+          name: (_profil?.nama.isNotEmpty ?? false)
+              ? _profil!.nama
+              : labelNamaNetral,
         ),
-        const AppNavItem(
-          icon: Icons.assignment_outlined,
-          activeIcon: Icons.assignment_rounded,
-          label: 'Kuis',
-        ),
-        const AppNavItem(
-          svgAsset: 'assets/images/komunitas.svg',
-          label: 'Komunitas',
-        ),
-        AppNavItem(imageUrl: avatarUrl),
       ];
 
   void _openChat(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const ChatListScreen()),
+    );
+  }
+
+  void _openTeman(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const FriendPage()),
     );
   }
 
@@ -88,8 +127,6 @@ class _MainShellState extends State<MainShell> {
   }
 
   List<Widget> _buildPages(BuildContext context) {
-    final chatUnread = context.watch<ChatController>().totalUnreadMessages;
-
     return [
       HomePage(
         onOpenCommunity: () => _goTo(3), // Indeks 3: Komunitas
@@ -105,15 +142,24 @@ class _MainShellState extends State<MainShell> {
         body: MateriPage(),
       ),
       _HeaderPage(
-        header: KomunitasHeader(
-          unreadCount: chatUnread,
-          onMessages: () => _openChat(context),
+        header: Consumer2<ChatController, FriendController>(
+          builder: (context, chat, teman, _) => KomunitasHeader(
+            // Badge DM mengikuti jumlah pesan belum dibaca yang sebenarnya.
+            unreadCount: chat.totalUnreadMessages,
+            permintaanTeman: teman.jumlahPermintaan,
+            onTeman: () => _openTeman(context),
+            onMessages: () => _openChat(context),
+          ),
         ),
         body: const KomunitasPage(),
       ),
       _HeaderPage(
-        header: ProfilHeader(
-          onSettings: () => _openSettings(context),
+        header: Consumer<FriendController>(
+          builder: (context, teman, _) => ProfilHeader(
+            permintaanTeman: teman.jumlahPermintaan,
+            onTeman: () => _openTeman(context),
+            onSettings: () => _openSettings(context),
+          ),
         ),
         body: const ProfileScreen(),
       ),
@@ -122,8 +168,6 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = context.watch<ProfileController>().profile;
-
     return PopScope<void>(
       canPop: _index == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -133,17 +177,21 @@ class _MainShellState extends State<MainShell> {
         }
       },
       child: Scaffold(
-        body: PageView(
-          controller: _pageController,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            for (final page in _buildPages(context))
-              _KeepAlivePage(child: page),
-          ],
+        // Biarkan konten mengalir di belakang navbar agar efek kaca navbar
+        // benar-benar mem-blur isi halaman yang lewat di bawahnya.
+        extendBody: true,
+        body: AppBackground(
+          child: PageView(
+            controller: _pageController,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              for (final page in _buildPages(context))
+                _KeepAlivePage(child: page),
+            ],
+          ),
         ),
         bottomNavigationBar: AppBottomNavBar(
-          items: _navItems(profile?.avatarUrl),
-          avatarName: profile?.displayName,
+          items: _items,
           selectedIndex: _index,
           onSelect: _goTo,
           onCenterTap: () => _goTo(AppBottomNavBar.centerIndex),

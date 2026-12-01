@@ -8,7 +8,10 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../controllers/settings_controller.dart';
+import '../../services/kuis_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/app_ui.dart';
 import '../widgets/share_sheet.dart';
 
 // ============================================================================
@@ -85,6 +88,14 @@ class QuizPage extends StatefulWidget {
   final String? kuisId;
 
   const QuizPage({super.key, this.kuisId});
+/// Layar pengerjaan satu kuis dari tabel `soal`.
+///
+/// Soal, opsi, dan jawaban benar dibaca langsung dari Supabase. Hasil
+/// pengerjaan disimpan ke `hasil_kuis` sebagai nilai 0-100.
+class QuizPage extends StatefulWidget {
+  final KuisInfo kuis;
+
+  const QuizPage({super.key, required this.kuis});
 
   @override
   State<QuizPage> createState() => _QuizPageState();
@@ -104,6 +115,12 @@ class _QuizPageState extends State<QuizPage> {
 
   // State sesi
   List<_Soal> _soal = [];
+  final KuisService _service = KuisService();
+
+  List<SoalKuis> _soal = const [];
+  bool _loading = true;
+  String? _error;
+
   int _index = 0;
   int? _selected;
   bool _checked = false;
@@ -111,6 +128,7 @@ class _QuizPageState extends State<QuizPage> {
   int _hearts = _nyawaAwal;
   int _xp = 0;
   bool _hasilTersimpan = false;
+  bool _tersimpan = false;
 
   @override
   void initState() {
@@ -335,6 +353,41 @@ class _QuizPageState extends State<QuizPage> {
   int get _skor => ((_benar / _soal.length) * 100).round();
   bool get _jawabanBenar =>
       _selected != null && identical(_current.opsi[_selected!], _current.benar);
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final soal = await _service.fetchSoal(widget.kuis.id);
+      if (!mounted) return;
+      setState(() {
+        _soal = soal;
+        _loading = false;
+        _index = 0;
+        _selected = null;
+        _checked = false;
+        _benar = 0;
+        _tersimpan = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e is Exception
+            ? e.toString().replaceFirst('Exception: ', '')
+            : '$e';
+      });
+    }
+  }
+
+  SoalKuis get _current => _soal[_index];
+
+  bool get _jawabanBenar =>
+      _selected != null && _current.opsi[_selected!] == _current.jawabanBenar;
 
   void _periksa() {
     if (_selected == null || _checked) return;
@@ -350,13 +403,12 @@ class _QuizPageState extends State<QuizPage> {
       } else {
         _hearts--;
       }
+      if (_jawabanBenar) _benar++;
     });
   }
 
   void _lanjut() {
-    final habis = _hearts <= 0;
-    final terakhir = _index >= _soal.length - 1;
-    if (habis || terakhir) {
+    if (_index >= _soal.length - 1) {
       _tampilHasil();
       return;
     }
@@ -376,33 +428,50 @@ class _QuizPageState extends State<QuizPage> {
         : (_hearts <= 0
             ? 'Nyawa habis, coba lagi ya.'
             : 'Skor kamu $_skor. Minimal skor $skorLulus untuk lulus.');
+  void _ulangi() {
+    setState(() {
+      _index = 0;
+      _selected = null;
+      _checked = false;
+      _benar = 0;
+    });
+  }
 
-    showDialog(
-      context: context,
+  int get _skor => _soal.isEmpty ? 0 : (_benar * 100 / _soal.length).round();
+
+  Future<void> _tampilHasil() async {
+    final total = _soal.length;
+    final skor = _skor;
+    final lulus = skor >= 60;
+
+    if (!_tersimpan) {
+      _tersimpan = true;
+      await _service.simpanHasil(kuisId: widget.kuis.id, skor: skor);
+    }
+    if (!mounted) return;
+
+    final ulangi = await showAppDialog(
+      context,
+      title: lulus ? 'Lulus!' : 'Belum Lulus',
+      message: lulus
+          ? 'Hebat! Kamu sudah menguasai materi ini.'
+          : 'Minimal 60 untuk lulus. Pelajari lagi materinya lalu coba kembali.',
+      icon: lulus ? Icons.emoji_events_rounded : Icons.sentiment_dissatisfied,
+      iconColor: lulus ? AppColors.primary : AppColors.textSecondary,
+      centerHeader: true,
+      confirmLabel: lulus ? 'Selesai' : 'Ulangi',
+      cancelLabel: 'Selesai',
+      showCancel: !lulus,
       barrierDismissible: false,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.topCenter,
-          children: [
-            // Kartu utama
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 44),
-              padding: const EdgeInsets.fromLTRB(20, 56, 20, 20),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+      content: Column(
+        children: [
+          Row(
+            children: [
+              _statBox(
+                Icons.check_circle_rounded,
+                'BENAR',
+                '$_benar/$total',
+                AppColors.primary,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -517,35 +586,47 @@ class _QuizPageState extends State<QuizPage> {
                       ],
                     ),
                 ],
+              const SizedBox(width: 8),
+              _statBox(
+                Icons.percent_rounded,
+                'SKOR',
+                '$skor',
+                AppColors.secondary,
+              ),
+              const SizedBox(width: 8),
+              _statBox(
+                Icons.star_rounded,
+                'XP',
+                '+${widget.kuis.xpReward}',
+                AppColors.tertiary,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: () => showShareSheet(
+                context,
+                text:
+                    'Aku baru menyelesaikan ${widget.kuis.judul} di Sign.L: $_benar/$total soal benar (skor $skor).',
+                mediaUrl: widget.kuis.bannerUrl,
+              ),
+              icon: const Icon(Icons.ios_share_rounded, size: 18),
+              label: const Text('Bagikan Hasil'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
               ),
             ),
-            // Ikon bulat di atas kartu
-            Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: lulus ? AppColors.primary : AppColors.textSecondary,
-                border: Border.all(color: AppColors.surface, width: 5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 20,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Icon(
-                lulus ? Icons.emoji_events : Icons.sentiment_dissatisfied,
-                color: Colors.white,
-                size: 44,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
-  }
 
   // --------------------------------------------------------------------------
   // HELPER WIDGET
@@ -559,32 +640,40 @@ class _QuizPageState extends State<QuizPage> {
       height: size,
       colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
     );
+    if (!mounted) return;
+    if (lulus) {
+      Navigator.pop(context);
+    } else if (ulangi == true) {
+      _ulangi();
+    } else {
+      Navigator.pop(context);
+    }
   }
 
-  Widget _statBox(Widget icon, String label, String value, Color color) {
+  Widget _statBox(IconData icon, String label, String value, Color color) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.md),
         ),
         child: Column(
           children: [
-            icon,
+            Icon(icon, color: color, size: 22),
             const SizedBox(height: 4),
             Text(
               value,
-              style: TextStyle(
-                  color: color, fontSize: 18, fontWeight: FontWeight.w800),
+              style: AppTextStyles.titleMedium.copyWith(
+                color: color,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
-              style: const TextStyle(
+              style: AppTextStyles.labelXSmall.copyWith(
                 color: AppColors.textSecondary,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
                 letterSpacing: 0.6,
               ),
             ),
@@ -746,6 +835,99 @@ class _QuizPageState extends State<QuizPage> {
                 ],
               ),
             ),
+        child: Column(
+          children: [
+            _buildTopBar(),
+            Expanded(child: _buildBody()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return _buildMessage(
+        icon: Icons.cloud_off_rounded,
+        title: 'Gagal memuat soal',
+        message: _error!,
+        action: OutlinedButton(
+          onPressed: _muat,
+          child: const Text('Coba Lagi'),
+        ),
+      );
+    }
+    if (_soal.isEmpty) {
+      return _buildMessage(
+        icon: Icons.quiz_outlined,
+        title: 'Belum ada soal',
+        message:
+            'Kuis ini belum memiliki soal. Hubungi admin untuk melengkapinya.',
+        action: OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Kembali'),
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildHeader(),
+          const SizedBox(height: 16),
+          _buildQuestionCard(),
+          const SizedBox(height: 16),
+          _buildOptions(),
+          const SizedBox(height: 20),
+          if (_checked) ...[
+            _buildFeedback(),
+            const SizedBox(height: 12),
+          ],
+          _buildActionButton(),
+          const SizedBox(height: 12),
+          _buildFooter(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessage({
+    required IconData icon,
+    required String title,
+    required String message,
+    required Widget action,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: AppCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: AppColors.surfaceTonal,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: AppColors.textSecondary, size: 26),
+              ),
+              const SizedBox(height: 14),
+              Text(title, style: AppTextStyles.titleMedium),
+              const SizedBox(height: 6),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.bodySmall.copyWith(height: 1.5),
+              ),
+              const SizedBox(height: 16),
+              action,
+            ],
           ),
         ),
       ],
@@ -787,7 +969,7 @@ class _QuizPageState extends State<QuizPage> {
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.close, color: AppColors.textPrimary),
+            icon: const Icon(Icons.close_rounded, color: AppColors.textPrimary),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: () => Navigator.pop(context),
@@ -795,32 +977,39 @@ class _QuizPageState extends State<QuizPage> {
           const SizedBox(width: 8),
           Expanded(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(9999),
+              borderRadius: BorderRadius.circular(AppRadii.pill),
               child: LinearProgressIndicator(
-                value: (_index + (_checked ? 1 : 0)) / _soal.length,
+                value: _soal.isEmpty
+                    ? 0
+                    : (_index + (_checked ? 1 : 0)) / _soal.length,
                 minHeight: 12,
                 backgroundColor: AppColors.border,
                 valueColor:
                     const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppColors.primary,
+                ),
               ),
             ),
           ),
           const SizedBox(width: 12),
-          _svgIcon('assets/images/heart_fix.svg', 18, AppColors.danger),
+          SvgPicture.asset(
+            'assets/images/diamond_fix.svg',
+            width: 18,
+            height: 18,
+            colorFilter: const ColorFilter.mode(
+              AppColors.secondary,
+              BlendMode.srcIn,
+            ),
+          ),
           const SizedBox(width: 4),
-          Text('$_hearts',
-              style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700)),
-          const SizedBox(width: 12),
-          _svgIcon('assets/images/diamond_fix.svg', 18, AppColors.secondary),
-          const SizedBox(width: 4),
-          Text('$_xp',
-              style: const TextStyle(
-                  color: AppColors.secondary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700)),
+          Text(
+            '+${widget.kuis.xpReward}',
+            style: AppTextStyles.labelMedium.copyWith(
+              color: AppColors.secondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );
@@ -872,8 +1061,62 @@ class _QuizPageState extends State<QuizPage> {
             color: AppColors.primary.withValues(alpha: 0.28),
             blurRadius: 24,
             offset: const Offset(0, 10),
-          ),
+        Row(
+          children: [
+            AppStatusBadge(
+              label: widget.kuis.judul.toUpperCase(),
+              color: AppColors.primary,
+              backgroundColor: AppColors.pinkSoft,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Pertanyaan ${_index + 1} dari ${_soal.length}',
+              style: AppTextStyles.labelXSmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_current.adaGambarPertanyaan) ...[
+          _buildGambarPertanyaan(_current.gambarPertanyaan!),
+          const SizedBox(height: 10),
         ],
+        if (_current.pertanyaan.isNotEmpty)
+          Text(_current.pertanyaan, style: AppTextStyles.headlineSmall),
+      ],
+    );
+  }
+
+  Widget _buildGambarPertanyaan(String url) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      child: AspectRatio(
+        aspectRatio: 16 / 10,
+        child: Image.network(
+          url,
+          fit: BoxFit.cover,
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return Container(
+              color: AppColors.surfaceTonal,
+              alignment: Alignment.center,
+              child: const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            );
+          },
+          errorBuilder: (context, error, stack) => Container(
+            color: AppColors.surfaceTonal,
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.image_not_supported_outlined,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -971,13 +1214,143 @@ class _QuizPageState extends State<QuizPage> {
                           size: 14,
                         ),
                       ),
+    );
+  }
+
+  Widget _buildQuestionCard() {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'PILIH SATU JAWABAN',
+            style: AppTextStyles.labelXSmall.copyWith(
+              color: AppColors.textSecondary,
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _current.opsi.isNotEmpty
+                ? '${_current.opsi.length} pilihan tersedia'
+                : 'Opsi belum tersedia',
+            style: AppTextStyles.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptions() {
+    return Column(
+      children: List.generate(_current.opsi.length, (i) {
+        final opsi = _current.opsi[i];
+        final gambar = _current.gambarOpsi(i);
+        final selected = _selected == i;
+        final isCorrect = opsi == _current.jawabanBenar;
+
+        Color? accent;
+        if (_checked) {
+          if (isCorrect) {
+            accent = AppColors.success;
+          } else if (selected) {
+            accent = AppColors.danger;
+          }
+        } else if (selected) {
+          accent = AppColors.primary;
+        }
+
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: AppCard(
+            onTap: _checked ? null : () => setState(() => _selected = i),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            borderRadius: AppRadii.md,
+            borderColor: accent ?? AppColors.border,
+            borderWidth: accent != null ? 2 : 1,
+            shadows: accent != null ? AppShadows.card : AppShadows.soft,
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: accent ?? AppColors.surfaceMuted,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    String.fromCharCode(65 + i),
+                    style: AppTextStyles.labelMedium.copyWith(
+                      color: accent != null
+                          ? Colors.white
+                          : AppColors.textSecondary,
+                      fontWeight: FontWeight.w700,
                     ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                if (gambar != null) ...[
+                  _buildGambarOpsi(gambar, accent),
+                  const SizedBox(width: 10),
                 ],
-              ),
+                Expanded(
+                  child: Text(
+                    opsi,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: AppColors.textPrimary,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+                if (accent != null) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    _checked && !isCorrect
+                        ? Icons.close_rounded
+                        : Icons.check_rounded,
+                    color: accent,
+                    size: 20,
+                  ),
+                ],
+              ],
             ),
           ),
         );
-      },
+      }),
+    );
+  }
+
+  Widget _buildGambarOpsi(String url, Color? accent) {
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceTonal,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: accent != null
+            ? Border.all(color: accent, width: 2)
+            : Border.all(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.network(
+        url,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, progress) => progress == null
+            ? child
+            : const Center(
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+        errorBuilder: (context, error, stack) => const Icon(
+          Icons.image_not_supported_outlined,
+          size: 20,
+          color: AppColors.textSecondary,
+        ),
+      ),
     );
   }
 
@@ -1043,13 +1416,16 @@ class _QuizPageState extends State<QuizPage> {
     final warna = benar ? AppColors.success : AppColors.danger;
     final penjelasan = _current.penjelasan.trim();
 
+    final color = benar ? AppColors.success : AppColors.danger;
+    final penjelasan = _current.penjelasan;
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: warna.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppRadii.md),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1069,6 +1445,17 @@ class _QuizPageState extends State<QuizPage> {
                       ? 'Benar! +$_xpPerSoal'
                       : 'Kurang tepat. Jawaban yang benar ditandai hijau.',
                   style: TextStyle(color: warna, fontWeight: FontWeight.w600),
+              Icon(benar ? Icons.check_circle : Icons.cancel, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  benar
+                      ? 'Benar! Jawabanmu tepat.'
+                      : 'Kurang tepat. Jawaban benar ditandai hijau.',
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -1079,6 +1466,10 @@ class _QuizPageState extends State<QuizPage> {
               penjelasan,
               style: const TextStyle(
                   color: AppColors.textPrimary, fontSize: 13, height: 1.4),
+              style: AppTextStyles.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+                height: 1.4,
+              ),
             ),
           ],
         ],
@@ -1087,11 +1478,10 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   Widget _buildActionButton() {
-    final bool bisaPeriksa = _selected != null;
-    final bool terakhir = _index >= _soal.length - 1;
-    final String label = !_checked
-        ? 'Periksa Jawaban'
-        : (terakhir || _hearts <= 0 ? 'Lihat Hasil' : 'Lanjut');
+    final bisaPeriksa = _selected != null;
+    final terakhir = _index >= _soal.length - 1;
+    final label =
+        !_checked ? 'Periksa Jawaban' : (terakhir ? 'Lihat Hasil' : 'Lanjut');
 
     return SizedBox(
       width: double.infinity,
@@ -1105,7 +1495,7 @@ class _QuizPageState extends State<QuizPage> {
           disabledForegroundColor: AppColors.textSecondary,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadii.md),
           ),
         ),
         child: Row(
@@ -1116,7 +1506,7 @@ class _QuizPageState extends State<QuizPage> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             const SizedBox(width: 8),
-            const Icon(Icons.arrow_forward, size: 18),
+            const Icon(Icons.arrow_forward_rounded, size: 18),
           ],
         ),
       ),
@@ -1124,14 +1514,17 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   Widget _buildFooter() {
-    return const Row(
+    return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(Icons.info_outline, size: 14, color: AppColors.textSecondary),
-        SizedBox(width: 6),
+        const Icon(Icons.info_outline,
+            size: 14, color: AppColors.textSecondary),
+        const SizedBox(width: 6),
         Text(
           'Bahasa Isyarat Indonesia (BISINDO)',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+          style: AppTextStyles.labelXSmall.copyWith(
+            color: AppColors.textSecondary,
+          ),
         ),
       ],
     );
