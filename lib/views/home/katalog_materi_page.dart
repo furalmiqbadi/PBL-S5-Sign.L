@@ -10,7 +10,7 @@ import '../admin/pemilih_kelas_ml.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
-import '../widgets/gambar_jaringan.dart';
+import '../widgets/materi_gambar_view.dart';
 
 /// Materi utama, submateri, lalu pelajaran dari skema Sign.L.
 class KatalogMateriPage extends StatefulWidget {
@@ -391,14 +391,9 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
             padding: const EdgeInsets.all(20),
             children: [
               if (!widget.admin && gambar != null && gambar.isNotEmpty) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                  child: Image(
-                    image: gambarJaringan(gambar),
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) =>
-                        const Text('Gambar tidak bisa dimuat.'),
-                  ),
+                MateriGambarView(
+                  url: gambar,
+                  judulPratinjau: _judul(widget.row),
                 ),
                 const SizedBox(height: 12),
               ],

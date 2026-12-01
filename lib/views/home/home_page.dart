@@ -18,6 +18,7 @@ import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/home_header.dart';
 import '../widgets/leaderboard.dart';
+import '../widgets/materi_gambar_view.dart';
 import '../widgets/user_avatar.dart';
 import 'detail_materi_page.dart';
 import 'kuis_page.dart';
@@ -60,13 +61,19 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    ProfilService.perubahan.addListener(_saatProfilBerubah);
     _muat();
   }
 
   @override
   void dispose() {
+    ProfilService.perubahan.removeListener(_saatProfilBerubah);
     _communityPageController.dispose();
     super.dispose();
+  }
+
+  void _saatProfilBerubah() {
+    if (mounted) _muat(force: true);
   }
 
   Future<void> _muat({bool force = false}) async {
@@ -325,10 +332,11 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (gambar != null && gambar.isNotEmpty)
-            Image.network(
-              gambar,
+            Image(
+              image: gambarJaringan(gambar),
               height: 104,
               fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
               frameBuilder: (context, child, frame, synchronous) =>
                   frame == null && !synchronous
                   ? const SizedBox.shrink()
@@ -381,12 +389,15 @@ class _HomePageState extends State<HomePage> {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap:
                 widget.onOpenQuiz ??
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        const Scaffold(body: SafeArea(child: KuisPage())),
-                  ),
-                ),
+                () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const Scaffold(body: SafeArea(child: KuisPage())),
+                    ),
+                  );
+                  if (mounted) _muat(force: true);
+                },
           ),
         ],
       ),

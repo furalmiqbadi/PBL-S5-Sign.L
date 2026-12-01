@@ -72,7 +72,7 @@ class _WizardMateriPageState extends State<WizardMateriPage> {
     setState(() => _unggahGambar = true);
     try {
       final webp = await ImageCompressService.toWebP(hasil.path,
-          maxWidth: 1280, quality: 72);
+          maxWidth: 1920, quality: 90);
       final url = await _service.unggahMedia(webp);
       if (!mounted) return;
       setState(() {
@@ -97,7 +97,7 @@ class _WizardMateriPageState extends State<WizardMateriPage> {
     setState(() => b.unggahFoto = true);
     try {
       final webp = await ImageCompressService.toWebP(hasil.path,
-          maxWidth: 1280, quality: 70);
+          maxWidth: 1920, quality: 90);
       final url = await _service.unggahMedia(webp);
       if (!mounted) return;
       setState(() {
@@ -711,8 +711,8 @@ class _EditMateriAdminPageState extends State<EditMateriAdminPage> {
     try {
       final webp = await ImageCompressService.toWebP(
         hasil.path,
-        maxWidth: 1280,
-        quality: 72,
+        maxWidth: 1920,
+        quality: 90,
       );
       final url = await _service.unggahMedia(webp);
       if (!mounted) return;
@@ -1108,8 +1108,8 @@ class _EditBagianMateriPageState extends State<EditBagianMateriPage> {
     try {
       final webp = await ImageCompressService.toWebP(
         hasil.path,
-        maxWidth: 1280,
-        quality: 70,
+        maxWidth: 1920,
+        quality: 90,
       );
       final url = await _service.unggahMedia(webp);
       if (!mounted) return;

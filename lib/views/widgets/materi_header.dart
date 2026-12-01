@@ -29,11 +29,22 @@ class _MateriHeaderState extends State<MateriHeader> {
   @override
   void initState() {
     super.initState();
+    ProfilService.perubahan.addListener(_saatProfilBerubah);
     _muat();
   }
 
-  Future<void> _muat() async {
-    final profil = await _service.profilSaya();
+  @override
+  void dispose() {
+    ProfilService.perubahan.removeListener(_saatProfilBerubah);
+    super.dispose();
+  }
+
+  void _saatProfilBerubah() {
+    if (mounted) _muat(force: true);
+  }
+
+  Future<void> _muat({bool force = false}) async {
+    final profil = await _service.profilSaya(force: force);
     if (!mounted || profil == null) return;
     setState(() => _profil = profil);
   }
