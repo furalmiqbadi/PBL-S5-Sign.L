@@ -244,7 +244,11 @@ class _VideoPlayerBoxState extends State<_VideoPlayerBox> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class KomunitasPage extends StatefulWidget {
-  const KomunitasPage({super.key});
+  /// `true` di panel admin: aksi pengguna (titik-tiga, lapor, bagikan)
+  /// disembunyikan karena moderasi dilakukan di tab Laporan.
+  final bool admin;
+
+  const KomunitasPage({super.key, this.admin = false});
 
   @override
   State<KomunitasPage> createState() => _KomunitasPageState();
@@ -1502,18 +1506,19 @@ class _KomunitasPageState extends State<KomunitasPage> {
                     ],
                   ),
                 ),
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => _showMoreOptions(post),
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(Icons.more_horiz_rounded,
-                          color: AppColors.textMuted, size: 20),
+                if (!widget.admin)
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => _showMoreOptions(post),
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(Icons.more_horiz_rounded,
+                            color: AppColors.textMuted, size: 20),
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

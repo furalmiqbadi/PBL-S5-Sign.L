@@ -549,7 +549,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
               onMessages: () => _buka(const ChatListScreen()),
             ),
           ),
-          const Expanded(child: KomunitasPage()),
+          const Expanded(child: KomunitasPage(admin: true)),
         ],
       ),
     );
