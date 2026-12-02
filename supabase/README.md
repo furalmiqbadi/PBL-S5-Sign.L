@@ -55,3 +55,12 @@ edit-profile screen shows the field as read-only. It also restores any profile
 whose username drifted from the auth metadata back to the login identity and
 best-effort syncs `full_name`/`name` into `raw_user_meta_data`, so notifications
 that read auth metadata show the latest name.
+
+`migrations/20261202000000_moderasi_komunitas.sql` menambahkan soft delete
+postingan/komentar, kolom semat komentar, status blokir pengguna, target konten
+pada laporan (plus index anti-laporan ganda), kebijakan RLS admin, dan larangan
+menulis bagi pengguna yang diblokir. Jalankan setelah migrasi chat di atas.
+
+Reset kata sandi dengan kode 6 digit memakai OTP email Supabase. Ubah template
+email "Magic Link" di Supabase agar memuat `{{ .Token }}`, lalu aktifkan OTP
+pada Authentication > Providers > Email.
