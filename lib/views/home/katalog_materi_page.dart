@@ -36,6 +36,7 @@ class _KatalogMateriPageState extends State<KatalogMateriPage> {
         .select('id, judul, deskripsi');
     return (widget.admin ? query : query.eq('is_published', true)).order(
       'urutan',
+      ascending: true,
     );
   }
 
