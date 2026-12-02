@@ -117,12 +117,12 @@ class _HomePageState extends State<HomePage> {
       final client = Supabase.instance.client;
       final materi = await client
           .from('materi')
-          .select('id, judul')
+          .select('id, judul, gambar_url')
           .eq('is_published', true)
           .order('urutan', ascending: true);
       final babs = await client
           .from('bab_materi')
-          .select('id, materi_id, judul, gambar_url')
+          .select('id, materi_id, judul')
           .order('urutan', ascending: true)
           .order('id', ascending: true);
       if (materi.isEmpty || babs.isEmpty) return null;
@@ -167,7 +167,7 @@ class _HomePageState extends State<HomePage> {
                 ' \u2022 ${isi.length} gestur',
             progres: milik.isEmpty ? 0 : jumlahSelesai / milik.length,
             semuaSelesai: false,
-            gambar: gambarDari(milik[i]),
+            gambar: gambarDari(m),
           );
         }
       }
@@ -178,6 +178,7 @@ class _HomePageState extends State<HomePage> {
         keterangan: 'Semua bab sudah selesai',
         progres: 1,
         semuaSelesai: true,
+        gambar: gambarDari(materi.first),
       );
     } catch (_) {
       return null;
