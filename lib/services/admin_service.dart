@@ -41,6 +41,7 @@ class LaporanItem {
   final String pelapor;
   final String? pelaporId;
   final String terlapor;
+  final String? terlaporId;
   final String alasan;
   final String detail;
   final String pesan;
@@ -49,6 +50,8 @@ class LaporanItem {
   final String balasan;
   final String alasanBalasan;
   final DateTime? dibalas;
+  final String? targetId;
+  final String? targetTipe;
 
   const LaporanItem({
     required this.id,
@@ -56,6 +59,7 @@ class LaporanItem {
     required this.pelapor,
     this.pelaporId,
     required this.terlapor,
+    this.terlaporId,
     required this.alasan,
     required this.detail,
     required this.pesan,
@@ -64,6 +68,8 @@ class LaporanItem {
     this.balasan = '',
     this.alasanBalasan = '',
     this.dibalas,
+    this.targetId,
+    this.targetTipe,
   });
 
   factory LaporanItem.fromRow(Map<String, dynamic> row) => LaporanItem(
@@ -72,6 +78,7 @@ class LaporanItem {
         pelapor: (row['pelapor'] as String?) ?? labelNamaNetral,
         pelaporId: (row['pelapor_id'] ?? row['user_id'])?.toString(),
         terlapor: (row['terlapor'] as String?) ?? labelNamaNetral,
+        terlaporId: row['terlapor_id']?.toString(),
         alasan: (row['alasan'] as String?) ?? '-',
         detail: (row['detail'] as String?) ?? '',
         pesan: (row['pesan'] as String?) ?? '',
@@ -80,6 +87,8 @@ class LaporanItem {
         balasan: (row['balasan'] as String?) ?? '',
         alasanBalasan: (row['alasan_balasan'] as String?) ?? '',
         dibalas: DateTime.tryParse((row['dibalas_at'] as String?) ?? ''),
+        targetId: row['target_id']?.toString(),
+        targetTipe: row['target_tipe']?.toString(),
       );
 
   bool get sudahDibalas => status == 'dibalas';
@@ -459,7 +468,87 @@ class AdminService {
 
   Future<void> ubahStatusLaporan(String id, String status) async {
     final client = _requireClient();
-    await client.from('laporan').update({'status': status}).eq('id', id);
+    final payload = <String, dynamic>{
+      'status': status,
+      'ditangani_oleh': _adminId,
+      'ditutup_pada': DateTime.now().toUtc().toIso8601String(),
+    };
+    try {
+      await client.from('laporan').update(payload).eq('id', id);
+    } on PostgrestException catch (e) {
+      if (e.code != '42703' && e.code != 'PGRST204') rethrow;
+      payload.remove('ditangani_oleh');
+      payload.remove('ditutup_pada');
+      await client.from('laporan').update(payload).eq('id', id);
+    }
+  }
+
+  /// Soft delete konten yang dilaporkan, lalu tutup laporannya.
+  Future<void> hapusKontenLaporan(LaporanItem laporan) async {
+    final client = _requireClient();
+    final target = laporan.targetId;
+    if (target == null) {
+      throw Exception(
+        'Laporan ini belum menyimpan id konten. Minta pelapor melapor ulang.',
+      );
+    }
+    final tabel =
+        laporan.targetTipe == 'komentar' ? 'post_comments' : 'posts';
+    await client
+        .from(tabel)
+        .update({'dihapus_pada': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', target);
+    await ubahStatusLaporan(laporan.id, 'dihapus');
+  }
+
+  /// Blokir pengguna. [hari] null + [permanen] false berarti suspend ringan.
+  Future<void> blokirPengguna({
+    required String userId,
+    int? hari,
+    bool permanen = false,
+    String alasan = '',
+  }) async {
+    final client = _requireClient();
+    final sampai = permanen || hari == null
+        ? null
+        : DateTime.now().toUtc().add(Duration(days: hari)).toIso8601String();
+    await client.from('profiles').update({
+      'blokir_permanen': permanen,
+      'diblokir_sampai': sampai,
+      'alasan_blokir': alasan.trim().isEmpty ? null : alasan.trim(),
+    }).eq('id', userId);
+  }
+
+  Future<void> bukaBlokir(String userId) async {
+    final client = _requireClient();
+    await client.from('profiles').update({
+      'blokir_permanen': false,
+      'diblokir_sampai': null,
+      'alasan_blokir': null,
+    }).eq('id', userId);
+  }
+
+  /// Sematkan / lepas semat komentar (hanya satu per postingan).
+  Future<void> sematkanKomentar(String komentarId, bool disematkan) async {
+    final client = _requireClient();
+    if (disematkan) {
+      final row = await client
+          .from('post_comments')
+          .select('post_id')
+          .eq('id', komentarId)
+          .maybeSingle();
+      final postId = row?['post_id'];
+      if (postId != null) {
+        await client
+            .from('post_comments')
+            .update({'disematkan': false})
+            .eq('post_id', postId);
+      }
+    }
+    await client
+        .from('post_comments')
+        .update({'disematkan': disematkan})
+        .eq('id', komentarId);
   }
 
   Future<AdminList<MediaItem>> fetchMedia() async {

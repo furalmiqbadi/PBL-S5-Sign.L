@@ -20,6 +20,11 @@ class ProfilPengguna {
   final List<String> featuredBadges;
   final DateTime? dibuat;
 
+  /// Sanksi dari admin. Kosong berarti tidak diblokir.
+  final DateTime? diblokirSampai;
+  final bool blokirPermanen;
+  final String alasanBlokir;
+
   const ProfilPengguna({
     required this.id,
     required this.nama,
@@ -35,7 +40,16 @@ class ProfilPengguna {
     this.motivation = const [],
     this.featuredBadges = const [],
     this.dibuat,
+    this.diblokirSampai,
+    this.blokirPermanen = false,
+    this.alasanBlokir = '',
   });
+
+  bool get sedangDiblokir {
+    if (blokirPermanen) return true;
+    final sampai = diblokirSampai;
+    return sampai != null && sampai.isAfter(DateTime.now());
+  }
 
   factory ProfilPengguna.fromRow(Map<String, dynamic> row) {
     final nama = (row['full_name'] as String?)?.trim() ?? '';
@@ -57,6 +71,11 @@ class ProfilPengguna {
       motivation: _keDaftar(row['motivation']),
       featuredBadges: _keDaftar(row['featured_badges']),
       dibuat: DateTime.tryParse((row['created_at'] as String?) ?? ''),
+      diblokirSampai: DateTime.tryParse(
+        (row['diblokir_sampai'] as String?) ?? '',
+      ),
+      blokirPermanen: row['blokir_permanen'] == true,
+      alasanBlokir: (row['alasan_blokir'] as String?)?.trim() ?? '',
     );
   }
 

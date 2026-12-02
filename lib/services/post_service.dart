@@ -53,8 +53,13 @@ class PostService {
       return await _lengkapi(client, rows);
     } on PostgrestException catch (e) {
       if (e.code == '42703') {
-        debugPrint('[Post] Kolom kategori belum ada, memakai kolom dasar.');
-        final rows = await _queryPosts(client, batas: batas, dasar: true);
+        debugPrint('[Post] Kolom kategori/hapus belum ada, memakai dasar.');
+        final rows = await _queryPosts(
+          client,
+          batas: batas,
+          dasar: true,
+          saringHapus: false,
+        );
         return _lengkapi(client, rows);
       }
       debugPrint('[Post] Gagal membaca kiriman: ${e.message}');
@@ -77,7 +82,13 @@ class PostService {
     // tampil lebih cepat (4 request berurutan sebelumnya).
     final userId = client.auth.currentUser?.id;
     final sukaFuture = _groupCount(client, 'post_likes', 'post_id', ids);
-    final komentarFuture = _groupCount(client, 'post_comments', 'post_id', ids);
+    final komentarFuture = _groupCount(
+      client,
+      'post_comments',
+      'post_id',
+      ids,
+      saringHapus: true,
+    );
     final penulisFuture = _fetchPenulis(client, userIds);
     final disukaiFuture = userId == null
         ? Future<Set<String>>.value(const <String>{})
@@ -132,26 +143,28 @@ class PostService {
     SupabaseClient client, {
     required int batas,
     bool dasar = false,
-  }) {
+    bool saringHapus = true,
+  }) async {
     final kolom = dasar ? 'id, user_id, konten, media_url, created_at' : _kolom;
-    return client
-        .from('posts')
-        .select(kolom)
-        .order('created_at', ascending: false)
-        .limit(batas);
+    var query = client.from('posts').select(kolom);
+    if (saringHapus) query = query.isFilter('dihapus_pada', null);
+    return query.order('created_at', ascending: false).limit(batas);
   }
 
   Future<Map<String, int>> _groupCount(
     SupabaseClient client,
     String tabel,
     String kolom,
-    List<Object?> ids,
-  ) async {
+    List<Object?> ids, {
+    bool saringHapus = false,
+  }) async {
     try {
-      final rows = await client.from(tabel).select(kolom).inFilter(
-            kolom,
-            ids.map((e) => '$e').toList(),
-          );
+      var query = client.from(tabel).select(kolom);
+      if (saringHapus) query = query.isFilter('dihapus_pada', null);
+      final rows = await query.inFilter(
+        kolom,
+        ids.map((e) => '$e').toList(),
+      );
       final hasil = <String, int>{};
       for (final row in rows) {
         final key = '${row[kolom]}';
@@ -159,6 +172,9 @@ class PostService {
       }
       return hasil;
     } on PostgrestException catch (e) {
+      if (saringHapus && e.code == '42703') {
+        return _groupCount(client, tabel, kolom, ids);
+      }
       debugPrint('[Post] Tabel $tabel belum tersedia: ${e.message}');
       return const {};
     }
@@ -330,17 +346,28 @@ class PostService {
       try {
         rows = await client
             .from('post_comments')
-            .select('id, user_id, parent_id, isi, created_at')
+            .select('id, user_id, parent_id, isi, created_at, disematkan')
             .eq('post_id', postId)
+            .isFilter('dihapus_pada', null)
+            .order('disematkan', ascending: false)
             .order('created_at');
       } on PostgrestException catch (e) {
         if (e.code != '42703') rethrow;
-        debugPrint('[Post] Kolom parent_id belum ada, memakai kolom dasar.');
-        rows = await client
-            .from('post_comments')
-            .select('id, user_id, isi, created_at')
-            .eq('post_id', postId)
-            .order('created_at');
+        debugPrint('[Post] Kolom komentar belum lengkap, memakai kolom dasar.');
+        try {
+          rows = await client
+              .from('post_comments')
+              .select('id, user_id, parent_id, isi, created_at')
+              .eq('post_id', postId)
+              .order('created_at');
+        } on PostgrestException catch (e2) {
+          if (e2.code != '42703') rethrow;
+          rows = await client
+              .from('post_comments')
+              .select('id, user_id, isi, created_at')
+              .eq('post_id', postId)
+              .order('created_at');
+        }
       }
       final data = rows.map((r) => Map<String, dynamic>.from(r)).toList();
       final penulis = await _fetchPenulis(
@@ -403,11 +430,61 @@ class PostService {
     }
   }
 
+  /// Alasan laporan yang dipakai dropdown di aplikasi.
+  static const alasanLaporan = <String, String>{
+    'spam': 'Spam / promosi',
+    'sara': 'SARA / ujaran kebencian',
+    'penipuan': 'Penipuan',
+    'perundungan': 'Perundungan',
+    'dewasa': 'Konten dewasa',
+    'palsu': 'Informasi palsu',
+    'lainnya': 'Lainnya',
+  };
+
   /// Mengirim laporan kiriman ke tabel `laporan` agar masuk panel admin.
   Future<void> laporkanPostingan({
+    required String postId,
     required String konten,
     required String penulis,
-    String alasan = 'Konten tidak pantas',
+    String? penulisId,
+    String alasanKode = 'spam',
+    String detail = '',
+  }) => _kirimLaporan(
+    targetTipe: 'post',
+    targetId: postId,
+    konten: konten,
+    penulis: penulis,
+    penulisId: penulisId,
+    alasanKode: alasanKode,
+    detail: detail,
+  );
+
+  /// Mengirim laporan komentar.
+  Future<void> laporkanKomentar({
+    required String komentarId,
+    required String konten,
+    required String penulis,
+    String? penulisId,
+    String alasanKode = 'spam',
+    String detail = '',
+  }) => _kirimLaporan(
+    targetTipe: 'komentar',
+    targetId: komentarId,
+    konten: konten,
+    penulis: penulis,
+    penulisId: penulisId,
+    alasanKode: alasanKode,
+    detail: detail,
+  );
+
+  Future<void> _kirimLaporan({
+    required String targetTipe,
+    required String targetId,
+    required String konten,
+    required String penulis,
+    required String alasanKode,
+    required String detail,
+    String? penulisId,
   }) async {
     final client = _safeClient;
     if (client == null) {
@@ -429,26 +506,46 @@ class PostService {
               ? labelNamaNetral
               : username)
           : namaPelapor;
+      final alasan = alasanLaporan[alasanKode] ?? 'Lainnya';
+      final potongan = konten.length > 200
+          ? '${konten.substring(0, 200)}...'
+          : konten;
       final payload = <String, dynamic>{
-        'tipe': 'post',
+        'tipe': targetTipe == 'komentar' ? 'komentar' : 'post',
         'pelapor': namaTampil,
         'terlapor': penulis,
         'alasan': alasan,
-        'detail':
-            konten.length > 200 ? '${konten.substring(0, 200)}...' : konten,
+        'alasan_kode': alasanKode,
+        'detail': detail.trim().isEmpty
+            ? potongan
+            : '${detail.trim()}\n\nKonten: $potongan',
         'pesan': '',
         'status': 'baru',
+        'target_id': targetId,
+        'target_tipe': targetTipe,
+        if (penulisId != null) 'terlapor_id': penulisId,
         if (userId != null) 'pelapor_id': userId,
       };
       try {
         await client.from('laporan').insert(payload);
       } on PostgrestException catch (e) {
-        if (userId != null && e.message.toLowerCase().contains('pelapor_id')) {
-          payload.remove('pelapor_id');
-          await client.from('laporan').insert(payload);
-        } else {
-          rethrow;
+        if (e.code == '23505') {
+          throw Exception('Konten ini sudah kamu laporkan.');
         }
+        // Kolom baru belum ada di database lama: kirim kolom inti saja.
+        if (e.code == '42703' || e.code == 'PGRST204') {
+          for (final kolom in [
+            'target_id',
+            'target_tipe',
+            'alasan_kode',
+            'terlapor_id',
+          ]) {
+            payload.remove(kolom);
+          }
+          await client.from('laporan').insert(payload);
+          return;
+        }
+        rethrow;
       }
     } on PostgrestException catch (e) {
       debugPrint('[Post] Gagal mengirim laporan: ${e.message}');
@@ -456,6 +553,49 @@ class PostService {
         'Gagal mengirim laporan. Jalankan supabase/patch_signl_backend.sql '
         'agar tabel laporan tersedia.',
       );
+    }
+  }
+
+  /// Sematkan / lepas semat komentar pada postingan milik sendiri.
+  Future<void> sematkanKomentar(String komentarId, bool disematkan) async {
+    final client = _safeClient;
+    if (client == null) throw Exception('Supabase belum terhubung.');
+    if (disematkan) {
+      final row = await client
+          .from('post_comments')
+          .select('post_id')
+          .eq('id', komentarId)
+          .maybeSingle();
+      final postId = row?['post_id'];
+      if (postId != null) {
+        await client
+            .from('post_comments')
+            .update({'disematkan': false})
+            .eq('post_id', postId);
+      }
+    }
+    await client
+        .from('post_comments')
+        .update({'disematkan': disematkan})
+        .eq('id', komentarId);
+  }
+
+  /// Hapus komentar sendiri (soft delete, balasan tetap tersimpan).
+  Future<void> hapusKomentarSendiri(String komentarId) async {
+    final client = _safeClient;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) {
+      throw Exception('Kamu harus masuk dulu.');
+    }
+    try {
+      await client
+          .from('post_comments')
+          .update({'dihapus_pada': DateTime.now().toUtc().toIso8601String()})
+          .eq('id', komentarId)
+          .eq('user_id', userId);
+    } on PostgrestException catch (e) {
+      debugPrint('[Post] Gagal menghapus komentar: ${e.message}');
+      throw Exception('Gagal menghapus komentar. Coba lagi.');
     }
   }
 }

@@ -119,9 +119,9 @@ class _SubmateriState extends State<_Submateri> {
       : _DaftarMateri(
     rows: _rows,
     onRetry: _muatUlang,
-    empty: 'Belum ada submateri.',
-    tambah: widget.admin ? 'Tambah submateri' : null,
-    onTambah: () => _tambahKelompok(context, 'bab_materi', 'Tambah submateri', {
+    empty: 'Belum ada bagian.',
+    tambah: widget.admin ? 'Tambah bagian' : null,
+    onTambah: () => _tambahKelompok(context, 'bab_materi', 'Tambah bagian', {
       'materi_id': widget.materiId,
     }, _muatUlang),
     tile: (row) => _MateriTile(
@@ -269,7 +269,7 @@ class _DaftarBabState extends State<_DaftarBab> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('Daftar Submateri', style: AppTextStyles.titleLarge),
+                  Text('Daftar Bagian', style: AppTextStyles.titleLarge),
                 ],
               ),
               const SizedBox(height: 12),
@@ -292,7 +292,7 @@ class _DaftarBabState extends State<_DaftarBab> {
                 AppCard(
                   child: Column(
                     children: [
-                      const Text('Belum ada submateri.'),
+                      const Text('Belum ada bagian.'),
                       TextButton(
                         onPressed: () => _buka(
                           context,
@@ -485,7 +485,7 @@ class _PelajaranState extends State<_Pelajaran> {
   Widget build(BuildContext context) => _DaftarMateri(
     rows: _rows,
     onRetry: _refresh,
-    empty: 'Belum ada pelajaran di submateri ini.',
+    empty: 'Belum ada pelajaran di bagian ini.',
     tambah: widget.admin ? 'Tambah pelajaran' : null,
     onTambah: () =>
         _bukaEditor({'materi_id': widget.materiId, 'bab_id': widget.babId}),
@@ -981,7 +981,7 @@ Future<void> _editKelompok(
     builder: (dialog) => StatefulBuilder(
       builder: (dialog, setState) => AlertDialog(
         title: Text(
-          table == 'materi' ? 'Edit materi utama' : 'Edit submateri',
+          table == 'materi' ? 'Edit materi' : 'Edit bagian',
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -1640,7 +1640,7 @@ Future<void> bukaLanjutBelajar(BuildContext context) async {
     if (target == null) {
       showAppSnackBar(
         context,
-        'Semua submateri sudah selesai. Kamu bisa mengulang dari daftar materi.',
+        'Semua bagian sudah selesai. Kamu bisa mengulang dari daftar materi.',
         type: AppSnackType.success,
       );
       _buka(context, 'Materi', const KatalogMateriPage());

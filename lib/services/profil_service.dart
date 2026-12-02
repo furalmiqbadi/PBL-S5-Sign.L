@@ -51,7 +51,8 @@ class ProfilService {
 
   /// Kolom tambahan hasil patch backend (`supabase/patch_signl_backend.sql`).
   static const String _kolomLengkap =
-      '$_kolomDasar, bio, phone, level, motivation, featured_badges';
+      '$_kolomDasar, bio, phone, level, motivation, featured_badges, '
+      'diblokir_sampai, alasan_blokir, blokir_permanen';
 
   static const String bucketAvatar = 'avatars';
 

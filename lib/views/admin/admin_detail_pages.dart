@@ -230,26 +230,121 @@ class _LaporanPenggunaPageState extends State<LaporanPenggunaPage> {
     }
   }
 
-  Future<void> _aksi(LaporanItem laporan, String status, String log) async {
-    final label = switch (status) {
-      'dihapus' => 'Hapus konten laporan ini?',
-      'dibanned' => 'Blokir pengguna yang dilaporkan?',
-      _ => 'Abaikan laporan ini?',
-    };
+  Future<void> _hapusKonten(LaporanItem laporan) async {
     final ok = await showAppDialog(
       context,
-      title: label,
+      title: 'Hapus konten laporan ini?',
       message: '"${laporan.alasan}" — ${laporan.terlapor}',
-      icon: Icons.flag_rounded,
-      iconColor:
-          status == 'diabaikan' ? AppColors.textSecondary : AppColors.danger,
-      confirmLabel: 'Lanjutkan',
-      isDestructive: status != 'diabaikan',
+      icon: Icons.delete_outline_rounded,
+      iconColor: AppColors.danger,
+      confirmLabel: 'Hapus Konten',
+      isDestructive: true,
     );
     if (ok != true) return;
     try {
-      await _service.ubahStatusLaporan(laporan.id, status);
-      await _service.catatLog(log);
+      await _service.hapusKontenLaporan(laporan);
+      await _service.catatLog(
+        'Menghapus konten laporan milik ${laporan.terlapor}',
+      );
+      if (!mounted) return;
+      toast(context, 'Konten disembunyikan.', type: AppSnackType.success);
+      _muat();
+    } catch (e) {
+      if (!mounted) return;
+      toast(context, _pesan(e), type: AppSnackType.error);
+    }
+  }
+
+  Future<void> _blokir(LaporanItem laporan) async {
+    final userId = laporan.terlaporId;
+    if (userId == null) {
+      toast(
+        context,
+        'Laporan lama belum menyimpan id pengguna. Minta pelapor melapor ulang.',
+        type: AppSnackType.warning,
+      );
+      return;
+    }
+    var hari = 7;
+    final alasan = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, setState) => AlertDialog(
+          title: Text('Blokir ${laporan.terlapor}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: hari,
+                decoration: const InputDecoration(labelText: 'Durasi'),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('1 hari')),
+                  DropdownMenuItem(value: 7, child: Text('7 hari')),
+                  DropdownMenuItem(value: 30, child: Text('30 hari')),
+                  DropdownMenuItem(value: 0, child: Text('Permanen')),
+                ],
+                onChanged: (v) => setState(() => hari = v ?? 7),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: alasan,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Alasan (dilihat pengguna)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Blokir'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final teks = alasan.text.trim();
+    alasan.dispose();
+    if (ok != true) return;
+    try {
+      await _service.blokirPengguna(
+        userId: userId,
+        hari: hari == 0 ? null : hari,
+        permanen: hari == 0,
+        alasan: teks,
+      );
+      await _service.ubahStatusLaporan(laporan.id, 'diblokir');
+      await _service.catatLog(
+        'Memblokir ${laporan.terlapor} (${hari == 0 ? 'permanen' : '$hari hari'})',
+      );
+      if (!mounted) return;
+      toast(context, 'Pengguna diblokir.', type: AppSnackType.success);
+      _muat();
+    } catch (e) {
+      if (!mounted) return;
+      toast(context, _pesan(e), type: AppSnackType.error);
+    }
+  }
+
+  Future<void> _abaikan(LaporanItem laporan) async {
+    final ok = await showAppDialog(
+      context,
+      title: 'Abaikan laporan ini?',
+      message: '"${laporan.alasan}" — ${laporan.terlapor}',
+      icon: Icons.flag_rounded,
+      iconColor: AppColors.textSecondary,
+      confirmLabel: 'Abaikan',
+    );
+    if (ok != true) return;
+    try {
+      await _service.ubahStatusLaporan(laporan.id, 'diabaikan');
+      await _service.catatLog('Mengabaikan laporan ${laporan.terlapor}');
       if (!mounted) return;
       toast(context, 'Laporan diperbarui.', type: AppSnackType.success);
       _muat();
@@ -369,20 +464,17 @@ class _LaporanPenggunaPageState extends State<LaporanPenggunaPage> {
                           actionBtn(
                             'Hapus Konten',
                             AppColors.danger,
-                            () => _aksi(l, 'dihapus',
-                                'Menghapus konten laporan milik ${l.terlapor}'),
+                            () => _hapusKonten(l),
                           ),
                           actionBtn(
-                            'Banned 7 Hari',
+                            'Blokir Pengguna',
                             AppColors.tertiary,
-                            () => _aksi(l, 'dibanned',
-                                'Memblokir ${l.terlapor} selama 7 hari'),
+                            () => _blokir(l),
                           ),
                           actionBtn(
                             'Abaikan',
                             AppColors.textSecondary,
-                            () => _aksi(l, 'diabaikan',
-                                'Mengabaikan laporan ${l.terlapor}'),
+                            () => _abaikan(l),
                           ),
                         ],
                       ),

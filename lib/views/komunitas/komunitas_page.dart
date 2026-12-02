@@ -991,6 +991,19 @@ class _KomunitasPageState extends State<KomunitasPage> {
                                                                       .textPrimary,
                                                                 )),
                                                           ),
+                                                          if (item['disematkan'] ==
+                                                              true) ...[
+                                                            const SizedBox(
+                                                                width: 6),
+                                                            const _RoleBadge(
+                                                              label:
+                                                                  'Disematkan',
+                                                              bg: AppColors
+                                                                  .infoSoft,
+                                                              textColor: AppColors
+                                                                  .info,
+                                                            ),
+                                                          ],
                                                           if (role ==
                                                               'admin') ...[
                                                             const SizedBox(
@@ -1096,6 +1109,89 @@ class _KomunitasPageState extends State<KomunitasPage> {
                                                     ],
                                                   ),
                                                 ),
+                                                if (!widget.admin)
+                                                  PopupMenuButton<String>(
+                                                    icon: const Icon(
+                                                      Icons.more_horiz,
+                                                      size: 18,
+                                                      color: AppColors
+                                                          .textMuted,
+                                                    ),
+                                                    padding: EdgeInsets.zero,
+                                                    onSelected: (aksi) async {
+                                                      try {
+                                                        if (aksi == 'lapor') {
+                                                          await _laporkanKomentar(
+                                                            post,
+                                                            item,
+                                                          );
+                                                          return;
+                                                        }
+                                                        if (aksi == 'hapus') {
+                                                          await _postService
+                                                              .hapusKomentarSendiri(
+                                                            '${item['id']}',
+                                                          );
+                                                        } else {
+                                                          await _postService
+                                                              .sematkanKomentar(
+                                                            '${item['id']}',
+                                                            aksi == 'semat',
+                                                          );
+                                                        }
+                                                        final data =
+                                                            await _postService
+                                                                .fetchKomentar(
+                                                          post.id,
+                                                        );
+                                                        setModalState(() {
+                                                          komentar = data;
+                                                        });
+                                                      } catch (e) {
+                                                        _showStyledSnackBar(
+                                                          e is Exception
+                                                              ? e
+                                                                  .toString()
+                                                                  .replaceFirst(
+                                                                      'Exception: ',
+                                                                      '')
+                                                              : '$e',
+                                                          icon: Icons
+                                                              .error_outline_rounded,
+                                                        );
+                                                      }
+                                                    },
+                                                    itemBuilder: (_) => [
+                                                      if (item['is_current_user'] ==
+                                                          true)
+                                                        const PopupMenuItem(
+                                                          value: 'hapus',
+                                                          child: Text(
+                                                              'Hapus komentar'),
+                                                        ),
+                                                      if (item['is_current_user'] !=
+                                                          true)
+                                                        const PopupMenuItem(
+                                                          value: 'lapor',
+                                                          child:
+                                                              Text('Laporkan'),
+                                                        ),
+                                                      if ('${item['user_id']}' ==
+                                                          post.authorId)
+                                                        PopupMenuItem(
+                                                          value: item['disematkan'] ==
+                                                                  true
+                                                              ? 'lepas'
+                                                              : 'semat',
+                                                          child: Text(
+                                                            item['disematkan'] ==
+                                                                    true
+                                                                ? 'Lepas semat'
+                                                                : 'Sematkan',
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
                                               ],
                                             ),
                                           ),
@@ -1227,19 +1323,20 @@ class _KomunitasPageState extends State<KomunitasPage> {
   }
 
   Future<void> _laporkanPostingan(PostModel post) async {
-    final ok = await showAppDialog(
+    final hasil = await _dialogLaporan(
       context,
-      title: 'Laporkan postingan?',
-      message: 'Laporan "${post.userName}" akan masuk ke panel admin.',
-      icon: Icons.flag_rounded,
-      confirmLabel: 'Laporkan',
-      isDestructive: true,
+      judul: 'Laporkan postingan',
+      nama: post.userName,
     );
-    if (ok != true || !mounted) return;
+    if (hasil == null) return;
     try {
       await _postService.laporkanPostingan(
+        postId: post.id,
         konten: post.content,
         penulis: post.userName,
+        penulisId: post.authorId,
+        alasanKode: hasil.$1,
+        detail: hasil.$2,
       );
       if (!mounted) return;
       _showStyledSnackBar('Laporan telah dikirim ke admin.',
@@ -1251,6 +1348,116 @@ class _KomunitasPageState extends State<KomunitasPage> {
         icon: Icons.error_outline_rounded,
       );
     }
+  }
+
+  Future<void> _laporkanKomentar(
+    PostModel post,
+    Map<String, dynamic> item,
+  ) async {
+    final nama = _namaKomentar(item);
+    final hasil = await _dialogLaporan(
+      context,
+      judul: 'Laporkan komentar',
+      nama: nama,
+    );
+    if (hasil == null) return;
+    try {
+      await _postService.laporkanKomentar(
+        komentarId: '${item['id']}',
+        konten: '${item['isi'] ?? ''}',
+        penulis: nama,
+        penulisId: item['user_id']?.toString(),
+        alasanKode: hasil.$1,
+        detail: hasil.$2,
+      );
+      if (!mounted) return;
+      _showStyledSnackBar('Laporan telah dikirim ke admin.',
+          icon: Icons.check_circle_rounded);
+    } catch (e) {
+      if (!mounted) return;
+      _showStyledSnackBar(
+        e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e',
+        icon: Icons.error_outline_rounded,
+      );
+    }
+  }
+
+  /// Dialog laporan: pilih alasan + detail wajib (min. 10 karakter).
+  Future<(String, String)?> _dialogLaporan(
+    BuildContext context, {
+    required String judul,
+    required String nama,
+  }) async {
+    var kode = 'spam';
+    String? err;
+    final detail = TextEditingController();
+    final hasil = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, setState) => AlertDialog(
+          title: Text(judul),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Laporan untuk "$nama" masuk ke panel admin.'),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: kode,
+                  decoration: const InputDecoration(labelText: 'Alasan'),
+                  items: [
+                    for (final entry in PostService.alasanLaporan.entries)
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => kode = v ?? 'spam'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: detail,
+                  maxLines: 3,
+                  maxLength: 300,
+                  decoration: const InputDecoration(
+                    labelText: 'Detail (wajib)',
+                    hintText: 'Jelaskan singkat masalahnya…',
+                  ),
+                ),
+                if (err != null)
+                  Text(
+                    err!,
+                    style: const TextStyle(
+                      color: AppColors.danger,
+                      fontSize: 12,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (detail.text.trim().length < 10) {
+                  setState(() => err = 'Detail minimal 10 karakter.');
+                  return;
+                }
+                Navigator.pop(dialog, true);
+              },
+              child: const Text('Kirim'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final teks = detail.text.trim();
+    detail.dispose();
+    if (hasil != true) return null;
+    return (kode, teks);
   }
 
   // ─────────────────────────────────────────────────────────────────────────

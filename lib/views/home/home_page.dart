@@ -107,6 +107,35 @@ class _HomePageState extends State<HomePage> {
         _currentCommunityPage = 0;
       }
     });
+    _cekTampilkanBlokir();
+  }
+
+  bool _blokirDitampilkan = false;
+
+  /// Pengguna yang diblokir admin melihat alasan lalu keluar dari sesi.
+  void _cekTampilkanBlokir() {
+    final profil = _profil;
+    if (profil == null || !profil.sedangDiblokir || _blokirDitampilkan) {
+      return;
+    }
+    _blokirDitampilkan = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final sampai = profil.blokirPermanen
+          ? 'permanen'
+          : 'sampai ${profil.diblokirSampai?.toLocal().toString().split(' ').first ?? '-'}';
+      await showAppDialog(
+        context,
+        title: 'Akun diblokir',
+        message:
+            'Akunmu diblokir $sampai.\n'
+            '${profil.alasanBlokir.isEmpty ? 'Hubungi admin untuk banding.' : 'Alasan: ${profil.alasanBlokir}'}',
+        icon: Icons.block_rounded,
+        iconColor: AppColors.danger,
+        confirmLabel: 'Keluar',
+      );
+      await Supabase.instance.client.auth.signOut();
+    });
   }
 
   /// Bab yang sedang dipelajari menurut `progres_bab`: bab pertama (menurut
@@ -169,7 +198,7 @@ class _HomePageState extends State<HomePage> {
           judul: judulDari(bab),
           keterangan:
               '${judulDari(materiRow)} \u2022 '
-              'Submateri ${target.selesai + 1} dari ${target.total}'
+              'Bagian ${target.selesai + 1} dari ${target.total}'
               ' \u2022 $gestur gestur',
           progres: target.selesai / target.total,
           semuaSelesai: false,
@@ -180,7 +209,7 @@ class _HomePageState extends State<HomePage> {
       // Semua bab di semua materi sudah selesai.
       return _LanjutInfo(
         judul: judulDari(materi.first),
-        keterangan: 'Semua submateri sudah selesai',
+        keterangan: 'Semua bagian sudah selesai',
         progres: 1,
         semuaSelesai: true,
         gambar: gambarDari(materi.first),
