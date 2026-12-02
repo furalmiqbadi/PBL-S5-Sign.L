@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -5,8 +7,10 @@ import 'package:video_player/video_player.dart';
 
 import '../../services/admin_service.dart';
 import '../../services/image_compress_service.dart';
+import '../../services/materi_service.dart';
 
 import '../admin/pemilih_kelas_ml.dart';
+import '../camera/camera_screen.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
@@ -35,17 +39,25 @@ class _KatalogMateriPageState extends State<KatalogMateriPage> {
     );
   }
 
+  /// Kurung kurawal wajib: setState tidak boleh menerima callback yang
+  /// mengembalikan Future.
+  void _muatUlang() {
+    setState(() {
+      _rows = _muat();
+    });
+  }
+
   @override
   Widget build(BuildContext context) => _DaftarMateri(
     // Halaman ini berada di belakang navbar (extendBody), FAB perlu dinaikkan.
     navOffset: true,
     rows: _rows,
-    onRetry: () => setState(() => _rows = _muat()),
+    onRetry: _muatUlang,
     empty: 'Belum ada materi utama.',
     tambah: widget.admin ? 'Tambah materi utama' : null,
     onTambah: () => _tambahKelompok(context, 'materi', 'Tambah materi utama', {
       'is_published': false,
-    }, () => setState(() => _rows = _muat())),
+    }, _muatUlang),
     tambahan: widget.daftarLama == null
         ? null
         : TextButton(
@@ -85,17 +97,26 @@ class _SubmateriState extends State<_Submateri> {
       .from('bab_materi')
       .select('id, judul, deskripsi')
       .eq('materi_id', widget.materiId)
-      .order('urutan');
+      .order('urutan', ascending: true)
+      .order('id', ascending: true);
+
+  void _muatUlang() {
+    setState(() {
+      _rows = _muat();
+    });
+  }
 
   @override
-  Widget build(BuildContext context) => _DaftarMateri(
+  Widget build(BuildContext context) => !widget.admin
+      ? _DaftarBab(materiId: widget.materiId)
+      : _DaftarMateri(
     rows: _rows,
-    onRetry: () => setState(() => _rows = _muat()),
+    onRetry: _muatUlang,
     empty: 'Belum ada submateri.',
     tambah: widget.admin ? 'Tambah submateri' : null,
     onTambah: () => _tambahKelompok(context, 'bab_materi', 'Tambah submateri', {
       'materi_id': widget.materiId,
-    }, () => setState(() => _rows = _muat())),
+    }, _muatUlang),
     tile: (row) => _MateriTile(
       title: _judul(row),
       subtitle: row['deskripsi'] as String?,
@@ -111,6 +132,285 @@ class _SubmateriState extends State<_Submateri> {
       ),
     ),
   );
+}
+
+/// Pengguna: daftar bab bernomor dengan sistem progres dan penguncian berurutan.
+/// Bab pertama terbuka, sedangkan bab berikutnya terbuka setelah bab sebelumnya selesai.
+class _DaftarBab extends StatefulWidget {
+  const _DaftarBab({required this.materiId});
+  final String materiId;
+
+  @override
+  State<_DaftarBab> createState() => _DaftarBabState();
+}
+
+class _DaftarBabState extends State<_DaftarBab> {
+  late Future<({
+    PostgrestList babs,
+    PostgrestList isi,
+    Set<String> selesai,
+  })> _data = _muat();
+
+  Future<({
+    PostgrestList babs,
+    PostgrestList isi,
+    Set<String> selesai,
+  })> _muat() async {
+    final client = Supabase.instance.client;
+
+    final babs = await client
+        .from('bab_materi')
+        .select('id, judul, deskripsi')
+        .eq('materi_id', widget.materiId)
+        .order('urutan', ascending: true)
+        .order('id', ascending: true);
+
+    final isi = await client
+        .from('isi_materi')
+        .select()
+        .eq('materi_id', widget.materiId)
+        .order('urutan', ascending: true);
+
+    final userId = client.auth.currentUser?.id;
+    Set<String> selesai = {};
+
+    if (userId != null) {
+      final progres = await client
+          .from('progres_bab')
+          .select('bab_id')
+          .eq('user_id', userId);
+
+      selesai = progres.map<String>((r) => r['bab_id'].toString()).toSet();
+    }
+
+    return (babs: babs, isi: isi, selesai: selesai);
+  }
+
+  /// Memuat ulang daftar. Kurung kurawal wajib: setState tidak boleh
+  /// menerima callback yang mengembalikan Future.
+  void _muatUlang() {
+    final baru = _muat();
+    setState(() {
+      _data = baru;
+    });
+  }
+
+  Future<void> _mulai(
+    Map<String, dynamic> bab,
+    List<Map<String, dynamic>> isi,
+  ) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _PemutarLatihan(
+          rows: isi,
+          startIndex: 0,
+          materiId: widget.materiId,
+          babId: bab['id'],
+        ),
+      ),
+    );
+
+    // Perbarui status bab setelah latihan ditutup.
+    if (mounted) _muatUlang();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return FutureBuilder(
+      future: _data,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+
+        return RefreshIndicator(
+          onRefresh: () async {
+            final baru = _muat();
+            setState(() {
+              _data = baru;
+            });
+            await baru;
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              AppBottomNavBar.reservedSpace(context) + 12,
+            ),
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('Daftar Bab', style: AppTextStyles.titleLarge),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              if (snapshot.connectionState != ConnectionState.done)
+                const Center(child: CircularProgressIndicator())
+              else if (snapshot.hasError || data == null)
+                AppCard(
+                  child: Column(
+                    children: [
+                      const Text('Materi gagal dimuat.'),
+                      TextButton(
+                        onPressed: _muatUlang,
+                        child: const Text('Coba lagi'),
+                      ),
+                    ],
+                  ),
+                )
+              else if (data.babs.isEmpty)
+                const AppCard(child: Text('Belum ada bab.'))
+              else
+                for (var i = 0; i < data.babs.length; i++)
+                  Builder(
+                    builder: (_) {
+                      final bab = data.babs[i];
+                      final id = bab['id'].toString();
+
+                      final isiBab = data.isi
+                          .where((r) => r['bab_id'].toString() == id)
+                          .toList();
+
+                      // Bab pertama terbuka.
+                      // Bab berikutnya terbuka jika bab sebelumnya selesai.
+                      final terbuka =
+                          i == 0 ||
+                          data.selesai.contains(
+                            data.babs[i - 1]['id'].toString(),
+                          );
+
+                      final sudahSelesai = data.selesai.contains(id);
+
+                      return _BabTile(
+                        nomor: i + 1,
+                        title: _judul(bab),
+                        jumlah: isiBab.length,
+                        terbuka: terbuka && isiBab.isNotEmpty,
+                        selesai: sudahSelesai,
+                        onTap: () => _mulai(bab, isiBab),
+                      );
+                    },
+                  ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _BabTile extends StatelessWidget {
+  const _BabTile({
+    required this.nomor,
+    required this.title,
+    required this.jumlah,
+    required this.terbuka,
+    required this.selesai,
+    required this.onTap,
+  });
+
+  final int nomor;
+  final String title;
+  final int jumlah;
+  final bool terbuka;
+  final bool selesai;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: terbuka
+            ? scheme.surface
+            : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        elevation: terbuka ? 2 : 0,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: terbuka ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: terbuka
+                      ? scheme.primaryContainer
+                      : scheme.surfaceContainerHighest,
+                  child: selesai
+                      ? Icon(
+                          Icons.check,
+                          color: scheme.primary,
+                        )
+                      : Text(
+                          '$nomor',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: terbuka ? scheme.primary : scheme.outline,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: terbuka ? null : scheme.outline,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        selesai
+                            ? 'Selesai dipelajari'
+                            : terbuka
+                                ? '$jumlah gestur'
+                                : 'Terkunci',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.outline,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  selesai
+                      ? Icons.check_circle_outline
+                      : terbuka
+                          ? Icons.chevron_right
+                          : Icons.lock_outline,
+                  color: scheme.outline,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Pelajaran extends StatefulWidget {
@@ -129,14 +429,24 @@ class _Pelajaran extends StatefulWidget {
 
 class _PelajaranState extends State<_Pelajaran> {
   late Future<PostgrestList> _rows = _muat();
-  Future<PostgrestList> _muat() => Supabase.instance.client
-      .from('isi_materi')
-      .select()
-      .eq('materi_id', widget.materiId)
-      .eq('bab_id', widget.babId)
-      .order('urutan');
+  List<Map<String, dynamic>> _data = [];
 
-  void _refresh() => setState(() => _rows = _muat());
+  Future<PostgrestList> _muat() async {
+    final hasil = await Supabase.instance.client
+        .from('isi_materi')
+        .select()
+        .eq('materi_id', widget.materiId)
+        .eq('bab_id', widget.babId)
+        .order('urutan', ascending: true);
+    _data = hasil;
+    return hasil;
+  }
+
+  void _refresh() {
+    setState(() {
+      _rows = _muat();
+    });
+  }
 
   @override
   Widget build(BuildContext context) => _DaftarMateri(
@@ -145,21 +455,351 @@ class _PelajaranState extends State<_Pelajaran> {
     empty: 'Belum ada pelajaran di submateri ini.',
     tambah: widget.admin ? 'Tambah pelajaran' : null,
     onTambah: () =>
-        _bukaPelajaran({'materi_id': widget.materiId, 'bab_id': widget.babId}),
+        _bukaEditor({'materi_id': widget.materiId, 'bab_id': widget.babId}),
     tile: (row) => _MateriTile(
       title: _judul(row),
       icon: widget.admin ? Icons.edit_outlined : Icons.school_outlined,
-      onTap: () => _bukaPelajaran(row),
+      onTap: () => widget.admin ? _bukaEditor(row) : _bukaPemutar(row),
     ),
   );
 
-  Future<void> _bukaPelajaran(Map<String, dynamic> row) async {
+  /// Admin: buka form edit/tambah pelajaran.
+  Future<void> _bukaEditor(Map<String, dynamic> row) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => _DetailPelajaran(row: row, admin: widget.admin),
+        builder: (_) => _DetailPelajaran(row: row, admin: true),
       ),
     );
     if (mounted && changed == true) _refresh();
+  }
+
+  /// Pengguna: buka pemutar latihan mulai dari pelajaran yang diketuk.
+  Future<void> _bukaPemutar(Map<String, dynamic> row) async {
+    var start = _data.indexWhere((r) => r['id'] == row['id']);
+    if (start < 0) start = 0;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _PemutarLatihan(
+          rows: _data,
+          startIndex: start,
+          materiId: widget.materiId,
+          babId: widget.babId,
+        ),
+      ),
+    );
+  }
+}
+
+/// Menyimpan progres materi ke `progres_materi`.
+///
+/// Jumlah pelajaran yang dihitung selesai = semua pelajaran dari submateri
+/// pertama sampai submateri [babId]. Nilai tidak pernah turun, jadi membuka
+/// ulang submateri lama tidak menghapus progres yang sudah ada.
+Future<void> _simpanProgresBab(String materiId, Object babId) async {
+  final client = Supabase.instance.client;
+  final userId = client.auth.currentUser?.id;
+  if (userId == null) return;
+  try {
+    final babs = await client
+        .from('bab_materi')
+        .select('id')
+        .eq('materi_id', materiId)
+        .order('urutan', ascending: true)
+        .order('id', ascending: true);
+    final isi = await client
+        .from('isi_materi')
+        .select('id, bab_id')
+        .eq('materi_id', materiId);
+
+    final perBab = <String, int>{};
+    for (final r in isi) {
+      final k = r['bab_id'].toString();
+      perBab[k] = (perBab[k] ?? 0) + 1;
+    }
+
+    var sampaiBabIni = 0;
+    for (final b in babs) {
+      final id = b['id'].toString();
+      sampaiBabIni += perBab[id] ?? 0;
+      if (id == babId.toString()) break;
+    }
+
+    final lama = await client
+        .from('progres_materi')
+        .select('huruf_dipelajari')
+        .eq('user_id', userId)
+        .eq('materi_id', materiId)
+        .maybeSingle();
+    final dipelajari = math.max(
+      sampaiBabIni,
+      (lama?['huruf_dipelajari'] as num?)?.toInt() ?? 0,
+    );
+
+    await MateriService().simpanProgresHuruf(
+      materiId: materiId,
+      hurufDipelajari: dipelajari,
+      totalHuruf: isi.length,
+    );
+  } catch (_) {
+    // Progres bersifat tambahan; gagal menyimpan tidak boleh mengganggu belajar.
+  }
+}
+
+/// Menandai bab selesai di `progres_bab`. Tabel ini dibaca fungsi database
+/// `bab_terbuka()` untuk membuka bab berikutnya. Mengembalikan false jika gagal.
+Future<bool> _tandaiBabSelesai(Object babId) async {
+  final client = Supabase.instance.client;
+  final userId = client.auth.currentUser?.id;
+  if (userId == null) return false;
+  try {
+    final ada = await client
+        .from('progres_bab')
+        .select('bab_id')
+        .eq('user_id', userId)
+        .eq('bab_id', babId)
+        .maybeSingle();
+    if (ada == null) {
+      await client.from('progres_bab').insert({
+        'user_id': userId,
+        'bab_id': babId,
+      });
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Pemutar latihan: gambar, instruksi, progress bar, dan tombol
+/// Sebelumnya / Coba Foto / Lanjut.
+class _PemutarLatihan extends StatefulWidget {
+  const _PemutarLatihan({
+    required this.rows,
+    required this.startIndex,
+    required this.materiId,
+    required this.babId,
+  });
+  final List<Map<String, dynamic>> rows;
+  final int startIndex;
+  final String materiId;
+  final Object babId;
+
+  @override
+  State<_PemutarLatihan> createState() => _PemutarLatihanState();
+}
+
+class _PemutarLatihanState extends State<_PemutarLatihan> {
+  late int _index = widget.startIndex.clamp(0, widget.rows.length - 1);
+  bool _menyimpan = false;
+
+  Map<String, dynamic> get _row => widget.rows[_index];
+  bool get _pertama => _index == 0;
+  bool get _terakhir => _index == widget.rows.length - 1;
+
+  String? get _huruf {
+    final h = (_row['huruf'] as String?)?.trim().toUpperCase();
+    return (h == null || h.isEmpty) ? null : h;
+  }
+
+  List<MateriBagian> get _bagian => [
+    for (var i = 0; i < widget.rows.length; i++)
+      MateriBagian.fromRow({
+        'id': widget.rows[i]['id'],
+        'urutan': widget.rows[i]['urutan'] ?? i,
+        'judul': widget.rows[i]['judul'],
+        'isi': widget.rows[i]['deskripsi'],
+        'foto_url': widget.rows[i]['gambar_url'],
+        'video_url': widget.rows[i]['video_url'],
+        'huruf': widget.rows[i]['huruf'],
+      }),
+  ];
+
+  void _sebelumnya() {
+    if (!_pertama) {
+      setState(() {
+        _index--;
+      });
+    }
+  }
+
+  Future<void> _lanjut() async {
+    if (!_terakhir) {
+      setState(() {
+        _index++;
+      });
+      return;
+    }
+    setState(() {
+      _menyimpan = true;
+    });
+    await _simpanProgresBab(widget.materiId, widget.babId);
+    final babTersimpan = await _tandaiBabSelesai(widget.babId);
+    if (!mounted) return;
+    setState(() {
+      _menyimpan = false;
+    });
+    showAppSnackBar(
+      context,
+      babTersimpan
+          ? 'Latihan selesai. Progres tersimpan.'
+          : 'Latihan selesai, tapi bab berikutnya gagal dibuka. Cek izin tabel progres_bab.',
+      type: babTersimpan ? AppSnackType.success : AppSnackType.error,
+    );
+    Navigator.of(context).pop(true);
+  }
+
+  void _bukaKamera() {
+    final huruf = _huruf;
+    if (huruf == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CameraScreen(huruf: huruf, bagian: _bagian),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final total = widget.rows.length;
+    final progres = (_index + 1) / total;
+    final gambar = _row['gambar_url'] as String?;
+    final video = _row['video_url'] as String?;
+    final deskripsi = (_row['deskripsi'] as String?)?.trim() ?? '';
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('Kembali'),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                children: [
+                  if (video != null && video.isNotEmpty) ...[
+                    _VideoPelajaran(key: ValueKey(video), url: video),
+                    const SizedBox(height: 12),
+                  ] else
+                    AppCard(
+                      child: SizedBox(
+                        height: 260,
+                        child: Center(
+                          child: gambar != null && gambar.isNotEmpty
+                              ? Image(
+                                  image: gambarJaringan(gambar),
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) =>
+                                      const Text('Gambar tidak bisa dimuat.'),
+                                )
+                              : Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.image_not_supported_outlined,
+                                      size: 48,
+                                      color: scheme.outline,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    const Text('Belum ada gambar contoh.'),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_judul(_row), style: AppTextStyles.titleLarge),
+                        const SizedBox(height: 8),
+                        Text(
+                          deskripsi.isEmpty
+                              ? 'Perhatikan gambar, lalu tirukan posisi jari dan telapak tangan sesuai contoh.'
+                              : deskripsi,
+                          style: AppTextStyles.bodyLarge,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'LATIHAN ${_index + 1} (DARI $total)',
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${(progres * 100).round()}%',
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: progres,
+                      minHeight: 8,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _pertama || _menyimpan ? null : _sebelumnya,
+                      child: const Text('Sebelumnya'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _huruf == null || _menyimpan
+                          ? null
+                          : _bukaKamera,
+                      child: const Text('Coba Foto'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _menyimpan ? null : _lanjut,
+                      child: Text(
+                        _menyimpan
+                            ? 'Menyimpan…'
+                            : (_terakhir ? 'Selesai' : 'Lanjut'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -233,6 +873,7 @@ Future<void> _tambahKelompok(
   }
 }
 
+/// Form admin untuk menambah/mengubah satu pelajaran.
 class _DetailPelajaran extends StatefulWidget {
   const _DetailPelajaran({required this.row, required this.admin});
   final Map<String, dynamic> row;
@@ -284,7 +925,8 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
           if (error.code == '42703' || error.code == 'PGRST204') {
             if (mounted) {
               setState(
-                () => _error = 'Database perlu diperbarui sebelum kelas ML atau video bisa disimpan.',
+                () => _error =
+                    'Database perlu diperbarui sebelum kelas ML atau video bisa disimpan.',
               );
             }
             return;
@@ -335,12 +977,18 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
         );
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
     }
   }
 
   Future<void> _pilih(bool video) async {
-    setState(() => _pilihMedia = true);
+    setState(() {
+      _pilihMedia = true;
+    });
     try {
       final picker = ImagePicker();
       final result = video
@@ -368,151 +1016,116 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
         );
       }
     } finally {
-      if (mounted) setState(() => _pilihMedia = false);
+      if (mounted) {
+        setState(() {
+          _pilihMedia = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final gambar = widget.row['gambar_url'] as String?;
-    final deskripsi = widget.row['deskripsi'] as String?;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.admin
-              ? (_baru ? 'Tambah pelajaran' : 'Edit pelajaran')
-              : _judul(widget.row),
-        ),
-      ),
+      appBar: AppBar(title: Text(_baru ? 'Tambah pelajaran' : 'Edit pelajaran')),
       body: SafeArea(
         child: Form(
           key: _form,
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              if (!widget.admin && gambar != null && gambar.isNotEmpty) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                  child: Image(
-                    image: gambarJaringan(gambar),
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) =>
-                        const Text('Gambar tidak bisa dimuat.'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (!widget.admin && _videoUrl != null) ...[
-                _VideoPelajaran(url: _videoUrl!),
-                const SizedBox(height: 12),
-              ],
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      widget.admin ? 'Isi pelajaran' : 'Instruksi isyarat',
-                      style: AppTextStyles.titleLarge,
+                    Text('Isi pelajaran', style: AppTextStyles.titleLarge),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      enabled: !_saving,
+                      controller: _title,
+                      decoration: const InputDecoration(
+                        labelText: 'Judul pelajaran',
+                      ),
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? 'Judul wajib diisi.'
+                          : null,
                     ),
                     const SizedBox(height: 12),
-                    if (widget.admin) ...[
-                      TextFormField(
-                        enabled: !_saving,
-                        controller: _title,
-                        decoration: const InputDecoration(
-                          labelText: 'Judul pelajaran',
-                        ),
-                        validator: (value) => (value ?? '').trim().isEmpty
-                            ? 'Judul wajib diisi.'
-                            : null,
+                    TextFormField(
+                      enabled: !_saving,
+                      controller: _description,
+                      minLines: 3,
+                      maxLines: 6,
+                      decoration: const InputDecoration(
+                        labelText: 'Instruksi isyarat',
                       ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        enabled: !_saving,
-                        controller: _description,
-                        minLines: 3,
-                        maxLines: 6,
-                        decoration: const InputDecoration(
-                          labelText: 'Instruksi isyarat',
-                        ),
-                      ),
-                    ] else
-                      Text(
-                        deskripsi == null || deskripsi.trim().isEmpty
-                            ? 'Instruksi belum ditambahkan.'
-                            : deskripsi,
-                        style: AppTextStyles.bodyLarge,
-                      ),
+                    ),
                   ],
                 ),
               ),
-              if (widget.admin) ...[
-                const SizedBox(height: 12),
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Target deteksi', style: AppTextStyles.titleLarge),
-                      const SizedBox(height: 12),
-                      IgnorePointer(
-                        ignoring: _saving,
-                        child: PemilihKelasMl(
-                          nilai: _kelas,
-                          onChanged: (value) => setState(() => _kelas = value),
-                        ),
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Target deteksi', style: AppTextStyles.titleLarge),
+                    const SizedBox(height: 12),
+                    IgnorePointer(
+                      ignoring: _saving,
+                      child: PemilihKelasMl(
+                        nilai: _kelas,
+                        onChanged: (value) => setState(() => _kelas = value),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Contoh isyarat', style: AppTextStyles.titleLarge),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Pilih satu foto atau video. Media baru menggantikan contoh sebelumnya.',
-                      ),
-                      const SizedBox(height: 12),
-                      if (_media != null)
-                        Text(_media!.name)
-                      else if (_fotoUrl != null)
-                        const Text('Foto tersimpan')
-                      else if (_videoUrl != null)
-                        const Text('Video tersimpan'),
-                      OutlinedButton.icon(
-                        onPressed: _saving || _pilihMedia
-                            ? null
-                            : () => _pilih(false),
-                        icon: const Icon(Icons.photo_outlined),
-                        label: const Text('Pilih foto'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _saving || _pilihMedia
-                            ? null
-                            : () => _pilih(true),
-                        icon: const Icon(Icons.video_library_outlined),
-                        label: const Text('Pilih video MP4'),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
                     ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _saving || _pilihMedia ? null : _save,
-                  child: Text(_saving ? 'Menyimpan…' : 'Simpan pelajaran'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Contoh isyarat', style: AppTextStyles.titleLarge),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Pilih satu foto atau video. Media baru menggantikan contoh sebelumnya.',
+                    ),
+                    const SizedBox(height: 12),
+                    if (_media != null)
+                      Text(_media!.name)
+                    else if (_fotoUrl != null)
+                      const Text('Foto tersimpan')
+                    else if (_videoUrl != null)
+                      const Text('Video tersimpan'),
+                    OutlinedButton.icon(
+                      onPressed: _saving || _pilihMedia
+                          ? null
+                          : () => _pilih(false),
+                      icon: const Icon(Icons.photo_outlined),
+                      label: const Text('Pilih foto'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _saving || _pilihMedia
+                          ? null
+                          : () => _pilih(true),
+                      icon: const Icon(Icons.video_library_outlined),
+                      label: const Text('Pilih video MP4'),
+                    ),
+                  ],
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _saving || _pilihMedia ? null : _save,
+                child: Text(_saving ? 'Menyimpan…' : 'Simpan pelajaran'),
+              ),
             ],
           ),
         ),
@@ -522,7 +1135,7 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
 }
 
 class _VideoPelajaran extends StatefulWidget {
-  const _VideoPelajaran({required this.url});
+  const _VideoPelajaran({super.key, required this.url});
   final String url;
   @override
   State<_VideoPelajaran> createState() => _VideoPelajaranState();
@@ -682,4 +1295,105 @@ void _buka(BuildContext context, String title, Widget child) {
       ),
     ),
   );
+}
+
+// ---------------------------------------------------------------------------
+// TAMBAHAN (kode di atas tidak diubah)
+// ---------------------------------------------------------------------------
+
+/// Dipanggil tombol "Lanjut belajar" di beranda.
+///
+/// Membaca `progres_bab`, mencari bab pertama yang belum selesai (materi
+/// diurutkan menurut `urutan`, hanya yang `is_published`), lalu langsung
+/// membuka pemutar latihan bab itu. Aturan ini sama dengan penguncian di
+/// `_DaftarBab`: bab berikutnya baru terbuka setelah bab sebelumnya selesai.
+/// Bila semua bab sudah selesai, katalog materi dibuka.
+Future<void> bukaLanjutBelajar(BuildContext context) async {
+  final client = Supabase.instance.client;
+  try {
+    final materi = await client
+        .from('materi')
+        .select('id')
+        .eq('is_published', true)
+        .order('urutan', ascending: true);
+    final babs = await client
+        .from('bab_materi')
+        .select('id, materi_id')
+        .order('urutan', ascending: true)
+        .order('id', ascending: true);
+
+    final userId = client.auth.currentUser?.id;
+    var selesai = <String>{};
+    if (userId != null) {
+      final progres = await client
+          .from('progres_bab')
+          .select('bab_id')
+          .eq('user_id', userId);
+      selesai = progres.map<String>((r) => r['bab_id'].toString()).toSet();
+    }
+
+    // Bab pertama yang belum selesai, menurut urutan materi lalu urutan bab.
+    String? materiId;
+    Object? babId;
+    for (final m in materi) {
+      final id = m['id'].toString();
+      for (final b in babs) {
+        if (b['materi_id'].toString() != id) continue;
+        if (!selesai.contains(b['id'].toString())) {
+          materiId = id;
+          babId = b['id'] as Object;
+          break;
+        }
+      }
+      if (babId != null) break;
+    }
+
+    if (!context.mounted) return;
+
+    if (materiId == null || babId == null) {
+      showAppSnackBar(
+        context,
+        'Semua bab sudah selesai. Kamu bisa mengulang dari daftar materi.',
+        type: AppSnackType.success,
+      );
+      _buka(context, 'Materi', const KatalogMateriPage());
+      return;
+    }
+
+    final isi = await client
+        .from('isi_materi')
+        .select()
+        .eq('materi_id', materiId)
+        .eq('bab_id', babId)
+        .order('urutan', ascending: true);
+    if (!context.mounted) return;
+
+    if (isi.isEmpty) {
+      showAppSnackBar(
+        context,
+        'Belum ada pelajaran di bab ini.',
+        type: AppSnackType.warning,
+      );
+      return;
+    }
+
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _PemutarLatihan(
+          rows: isi,
+          startIndex: 0,
+          materiId: materiId!,
+          babId: babId!,
+        ),
+      ),
+    );
+  } catch (_) {
+    if (context.mounted) {
+      showAppSnackBar(
+        context,
+        'Materi gagal dimuat. Coba lagi.',
+        type: AppSnackType.error,
+      );
+    }
+  }
 }
