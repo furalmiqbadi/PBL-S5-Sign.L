@@ -89,7 +89,9 @@ class Bab {
   bool get isCompleted => status == BabStatus.completed;
 
   /// Materi alfabet punya latihan huruf; materi lain hanya kuis.
-  bool get hasLetterPractice => metaUnit == 'Huruf';
+  bool get hasLetterPractice =>
+      metaUnit == 'Huruf' ||
+      _alfabetKeys.any(title.toLowerCase().contains);
 
   static const _alfabetKeys = ['abjad', 'alfabet', 'alphabet'];
 
@@ -101,15 +103,25 @@ class Bab {
     required int kuisCount,
     required int kuisSelesai,
     required bool previousCompleted,
+    int babsTotal = 0,
+    int babsSelesai = 0,
   }) {
     final judul = (row['judul'] as String?)?.trim() ?? 'Tanpa judul';
     final lower = judul.toLowerCase();
     final isAlphabet = _alfabetKeys.any(lower.contains);
     final published = row['is_published'] as bool? ?? true;
+    // Materi yang punya submateri berisi pelajaran (model baru) dihitung dari
+    // progres submateri, supaya 100% saat semua submateri selesai. Materi lama
+    // tetap memakai huruf/kuis.
+    final pakaiBab = babsTotal > 0;
     // Materi alfabet hanya menghitung huruf yang benar-benar punya materi
     // latihan, supaya progres bisa mencapai 100%.
-    final total = isAlphabet ? hurufAlfabet.length : kuisCount;
-    final done = (isAlphabet ? hurufDipelajari : kuisSelesai).clamp(0, total);
+    final total = pakaiBab
+        ? babsTotal
+        : (isAlphabet ? hurufAlfabet.length : kuisCount);
+    final done = pakaiBab
+        ? babsSelesai.clamp(0, babsTotal)
+        : (isAlphabet ? hurufDipelajari : kuisSelesai).clamp(0, total);
     final isDone = total > 0 && done >= total;
 
     final BabStatus status;
@@ -137,7 +149,7 @@ class Bab {
       isPublished: published,
       totalMateri: total,
       completedMateri: done,
-      metaUnit: isAlphabet ? 'Huruf' : 'Kuis',
+      metaUnit: pakaiBab ? 'Bab' : (isAlphabet ? 'Huruf' : 'Kuis'),
       kuisTotal: kuisCount,
       kuisSelesai: kuisSelesai.clamp(0, kuisCount),
       status: status,

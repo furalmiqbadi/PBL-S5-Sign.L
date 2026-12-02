@@ -125,6 +125,7 @@ class _HomePageState extends State<HomePage> {
           .select('id, materi_id, judul')
           .order('urutan', ascending: true)
           .order('id', ascending: true);
+      final semuaIsi = await client.from('isi_materi').select('bab_id');
       if (materi.isEmpty || babs.isEmpty) return null;
 
       final userId = client.auth.currentUser?.id;
@@ -147,35 +148,39 @@ class _HomePageState extends State<HomePage> {
         return (g == null || g.isEmpty) ? null : g;
       }
 
-      for (final m in materi) {
-        final milik = babs
-            .where((b) => b['materi_id'].toString() == m['id'].toString())
-            .toList();
-        final jumlahSelesai = milik
-            .where((b) => selesai.contains(b['id'].toString()))
+      final target = pilihBabLanjut(
+        materi: materi,
+        babs: babs,
+        selesai: selesai,
+        babBerisi: semuaIsi.map((r) => r['bab_id'].toString()).toSet(),
+      );
+
+      if (target != null) {
+        final bab = babs.firstWhere(
+          (b) => b['id'].toString() == target.babId.toString(),
+        );
+        final materiRow = materi.firstWhere(
+          (m) => m['id'].toString() == target.materiId,
+        );
+        final gestur = semuaIsi
+            .where((r) => r['bab_id'].toString() == target.babId.toString())
             .length;
-        for (var i = 0; i < milik.length; i++) {
-          if (selesai.contains(milik[i]['id'].toString())) continue;
-          final isi = await client
-              .from('isi_materi')
-              .select('id')
-              .eq('bab_id', milik[i]['id']);
-          return _LanjutInfo(
-            judul: judulDari(milik[i]),
-            keterangan:
-                '${judulDari(m)} \u2022 Bab ${i + 1} dari ${milik.length}'
-                ' \u2022 ${isi.length} gestur',
-            progres: milik.isEmpty ? 0 : jumlahSelesai / milik.length,
-            semuaSelesai: false,
-            gambar: gambarDari(m),
-          );
-        }
+        return _LanjutInfo(
+          judul: judulDari(bab),
+          keterangan:
+              '${judulDari(materiRow)} \u2022 '
+              'Submateri ${target.selesai + 1} dari ${target.total}'
+              ' \u2022 $gestur gestur',
+          progres: target.selesai / target.total,
+          semuaSelesai: false,
+          gambar: gambarDari(materiRow),
+        );
       }
 
       // Semua bab di semua materi sudah selesai.
       return _LanjutInfo(
         judul: judulDari(materi.first),
-        keterangan: 'Semua bab sudah selesai',
+        keterangan: 'Semua submateri sudah selesai',
         progres: 1,
         semuaSelesai: true,
         gambar: gambarDari(materi.first),

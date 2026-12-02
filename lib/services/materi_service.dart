@@ -15,16 +15,25 @@ class MateriSnapshot {
   final Map<String, int> hurufSelesai;
   final Map<String, int> kuisSelesai;
 
+  /// Jumlah submateri berisi pelajaran per materi (tabel `bab_materi`), dan
+  /// jumlah yang sudah ditandai selesai di `progres_bab`.
+  final Map<String, int> babTotal;
+  final Map<String, int> babSelesai;
+
   const MateriSnapshot({
     required this.materiRows,
     required this.kuisCount,
     required this.hurufSelesai,
     required this.kuisSelesai,
+    this.babTotal = const {},
+    this.babSelesai = const {},
   });
 
   int hurufUntuk(String materiId) => hurufSelesai[materiId] ?? 0;
   int kuisUntuk(String materiId) => kuisCount[materiId] ?? 0;
   int kuisSelesaiUntuk(String materiId) => kuisSelesai[materiId] ?? 0;
+  int babUntuk(String materiId) => babTotal[materiId] ?? 0;
+  int babSelesaiUntuk(String materiId) => babSelesai[materiId] ?? 0;
 }
 
 /// Satu bagian materi (tabel `materi_bagian`): teks, foto, dan/atau video.
@@ -119,11 +128,23 @@ class MateriService {
             'hasil_kuis',
             filters: {'user_id': userId},
           );
+    final babFuture = _selectOptional(client, 'bab_materi');
+    final isiFuture = _selectOptional(client, 'isi_materi');
+    final progresBabFuture = userId == null
+        ? Future<List<Map<String, dynamic>>>.value(const [])
+        : _selectOptional(
+            client,
+            'progres_bab',
+            filters: {'user_id': userId},
+          );
 
     final rows = await materiFuture;
     final kuisRows = await kuisFuture;
     final progres = await progresFuture;
     final hasil = await hasilFuture;
+    final babRows = await babFuture;
+    final isiRows = await isiFuture;
+    final progresBab = await progresBabFuture;
 
     final kuisCount = <String, int>{};
     final kuisMateri = <String, List<String>>{};
@@ -156,11 +177,39 @@ class MateriService {
       }
     }
 
+    // Progres model baru: satu materi selesai bila semua submateri yang
+    // punya pelajaran sudah ditandai selesai di `progres_bab`.
+    final babBerisi = <String>{};
+    for (final row in isiRows) {
+      final babId = row['bab_id']?.toString();
+      if (babId != null) babBerisi.add(babId);
+    }
+    final babSelesaiSet = <String>{};
+    for (final row in progresBab) {
+      final babId = row['bab_id']?.toString();
+      if (babId != null) babSelesaiSet.add(babId);
+    }
+    final babTotal = <String, int>{};
+    final babSelesai = <String, int>{};
+    for (final row in babRows) {
+      final babId = row['id']?.toString();
+      final materiId = row['materi_id']?.toString();
+      if (babId == null || materiId == null || !babBerisi.contains(babId)) {
+        continue;
+      }
+      babTotal[materiId] = (babTotal[materiId] ?? 0) + 1;
+      if (babSelesaiSet.contains(babId)) {
+        babSelesai[materiId] = (babSelesai[materiId] ?? 0) + 1;
+      }
+    }
+
     return MateriSnapshot(
       materiRows: rows,
       kuisCount: kuisCount,
       hurufSelesai: hurufSelesai,
       kuisSelesai: kuisSelesai,
+      babTotal: babTotal,
+      babSelesai: babSelesai,
     );
   }
 
@@ -190,16 +239,23 @@ class MateriService {
         kuisCount: snapshot.kuisUntuk(materiId),
         kuisSelesai: snapshot.kuisSelesaiUntuk(materiId),
         previousCompleted: previousCompleted,
+        babsTotal: snapshot.babUntuk(materiId),
+        babsSelesai: snapshot.babSelesaiUntuk(materiId),
       );
-      previousCompleted = bab.isCompleted;
+      // Materi draf tidak ditampilkan dan tidak mengunci materi berikutnya.
+      if (!bab.isPublished) continue;
       babList.add(bab);
+      // Materi tanpa isi juga tidak boleh mengunci materi berikutnya.
+      previousCompleted = bab.isCompleted || bab.totalMateri == 0;
     }
     return babList;
   }
 
   /// Bagian-bagian satu materi, diurutkan menurut `urutan`.
   ///
-  /// Mengembalikan daftar kosong bila tabel `materi_bagian` belum ada.
+  /// Sumber utamanya `materi_bagian` (model lama). Bila materi belum punya
+  /// bagian di sana, dipakai pelajaran dari model baru (`isi_materi`) supaya
+  /// halaman detail tetap menampilkan konten yang diisi admin.
   Future<List<MateriBagian>> fetchBagian(String materiId) async {
     final client = _safeClient;
     if (client == null) return const [];
@@ -209,15 +265,58 @@ class MateriService {
           .select('*')
           .eq('materi_id', materiId)
           .order('urutan', ascending: true);
-      return data
+      final bagian = data
           .cast<Map<String, dynamic>>()
           .map(MateriBagian.fromRow)
           .toList();
+      if (bagian.isNotEmpty) return bagian;
     } on PostgrestException catch (e) {
       debugPrint('[Materi] Bagian materi tidak tersedia: ${e.message}');
-      return const [];
     } catch (e) {
       debugPrint('[Materi] Bagian materi tidak tersedia: $e');
+    }
+    return _bagianDariIsi(client, materiId);
+  }
+
+  /// Ratakan `isi_materi` satu materi menjadi daftar bagian sesuai urutan
+  /// submateri lalu urutan pelajaran.
+  Future<List<MateriBagian>> _bagianDariIsi(
+    SupabaseClient client,
+    String materiId,
+  ) async {
+    try {
+      final babs = await client
+          .from('bab_materi')
+          .select('id, urutan')
+          .eq('materi_id', materiId)
+          .order('urutan', ascending: true)
+          .order('id', ascending: true);
+      final isi = await client
+          .from('isi_materi')
+          .select('*')
+          .eq('materi_id', materiId)
+          .order('urutan', ascending: true);
+      final hasil = <MateriBagian>[];
+      for (final bab in babs) {
+        final babId = bab['id'].toString();
+        for (final row in isi) {
+          if (row['bab_id'].toString() != babId) continue;
+          hasil.add(
+            MateriBagian.fromRow({
+              'id': row['id'],
+              'urutan': hasil.length + 1,
+              'judul': row['judul'],
+              'isi': row['deskripsi'],
+              'foto_url': row['gambar_url'],
+              'video_url': row['video_url'],
+              'huruf': row['huruf'],
+            }),
+          );
+        }
+      }
+      return hasil;
+    } catch (e) {
+      debugPrint('[Materi] isi_materi tidak tersedia: $e');
       return const [];
     }
   }
@@ -275,7 +374,7 @@ class MateriService {
   Future<List<Map<String, dynamic>>> _selectOptional(
     SupabaseClient client,
     String table, {
-    required Map<String, String> filters,
+    Map<String, String> filters = const {},
   }) async {
     try {
       var query = client.from(table).select('*');

@@ -11,10 +11,12 @@ import '../../services/materi_service.dart';
 
 import '../admin/pemilih_kelas_ml.dart';
 import '../camera/camera_screen.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/materi_gambar_view.dart';
+import 'detail_materi_page.dart';
 
 /// Materi utama, submateri, lalu pelajaran dari skema Sign.L.
 class KatalogMateriPage extends StatefulWidget {
@@ -33,7 +35,7 @@ class _KatalogMateriPageState extends State<KatalogMateriPage> {
   Future<PostgrestList> _muat() async {
     final query = Supabase.instance.client
         .from('materi')
-        .select('id, judul, deskripsi');
+        .select('id, judul, deskripsi, urutan, is_published');
     return (widget.admin ? query : query.eq('is_published', true)).order(
       'urutan',
       ascending: true,
@@ -74,6 +76,10 @@ class _KatalogMateriPageState extends State<KatalogMateriPage> {
       title: _judul(row),
       subtitle: row['deskripsi'] as String?,
       icon: Icons.menu_book_outlined,
+      draf: widget.admin && row['is_published'] == false,
+      trailing: widget.admin
+          ? _menuAdmin(context, 'materi', row, _muatUlang)
+          : null,
       onTap: () => _buka(
         context,
         _judul(row),
@@ -96,7 +102,7 @@ class _SubmateriState extends State<_Submateri> {
   late Future<PostgrestList> _rows = _muat();
   Future<PostgrestList> _muat() => Supabase.instance.client
       .from('bab_materi')
-      .select('id, judul, deskripsi')
+      .select('id, judul, deskripsi, urutan')
       .eq('materi_id', widget.materiId)
       .order('urutan', ascending: true)
       .order('id', ascending: true);
@@ -122,6 +128,7 @@ class _SubmateriState extends State<_Submateri> {
       title: _judul(row),
       subtitle: row['deskripsi'] as String?,
       icon: Icons.folder_outlined,
+      trailing: _menuAdmin(context, 'bab_materi', row, _muatUlang),
       onTap: () => _buka(
         context,
         _judul(row),
@@ -223,6 +230,16 @@ class _DaftarBabState extends State<_DaftarBab> {
       future: _data,
       builder: (context, snapshot) {
         final data = snapshot.data;
+        // Hanya bab yang punya pelajaran yang bisa dibuka/diselesaikan.
+        final tampil = data == null
+            ? const <Map<String, dynamic>>[]
+            : data.babs
+                  .where(
+                    (b) => data.isi.any(
+                      (r) => r['bab_id'].toString() == b['id'].toString(),
+                    ),
+                  )
+                  .toList();
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -252,7 +269,7 @@ class _DaftarBabState extends State<_DaftarBab> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('Daftar Bab', style: AppTextStyles.titleLarge),
+                  Text('Daftar Submateri', style: AppTextStyles.titleLarge),
                 ],
               ),
               const SizedBox(height: 12),
@@ -271,15 +288,30 @@ class _DaftarBabState extends State<_DaftarBab> {
                     ],
                   ),
                 )
-              else if (data.babs.isEmpty)
-                const AppCard(child: Text('Belum ada bab.'))
+              else if (tampil.isEmpty)
+                AppCard(
+                  child: Column(
+                    children: [
+                      const Text('Belum ada submateri.'),
+                      TextButton(
+                        onPressed: () => _buka(
+                          context,
+                          'Materi',
+                          DetailMateriPage(materiId: widget.materiId),
+                        ),
+                        child: const Text('Lihat materi'),
+                      ),
+                    ],
+                  ),
+                )
               else
-                for (var i = 0; i < data.babs.length; i++)
+                // Bab tanpa pelajaran disembunyikan: bab itu tidak bisa
+                // diselesaikan, jadi tidak boleh ikut mengunci bab berikutnya.
+                for (var i = 0; i < tampil.length; i++)
                   Builder(
                     builder: (_) {
-                      final bab = data.babs[i];
+                      final bab = tampil[i];
                       final id = bab['id'].toString();
-
                       final isiBab = data.isi
                           .where((r) => r['bab_id'].toString() == id)
                           .toList();
@@ -289,7 +321,7 @@ class _DaftarBabState extends State<_DaftarBab> {
                       final terbuka =
                           i == 0 ||
                           data.selesai.contains(
-                            data.babs[i - 1]['id'].toString(),
+                            tampil[i - 1]['id'].toString(),
                           );
 
                       final sudahSelesai = data.selesai.contains(id);
@@ -298,7 +330,7 @@ class _DaftarBabState extends State<_DaftarBab> {
                         nomor: i + 1,
                         title: _judul(bab),
                         jumlah: isiBab.length,
-                        terbuka: terbuka && isiBab.isNotEmpty,
+                        terbuka: terbuka,
                         selesai: sudahSelesai,
                         onTap: () => _mulai(bab, isiBab),
                       );
@@ -874,6 +906,190 @@ Future<void> _tambahKelompok(
   }
 }
 
+/// Menu admin untuk satu baris materi/submateri: edit, terbit/draf, hapus.
+Widget _menuAdmin(
+  BuildContext context,
+  String table,
+  Map<String, dynamic> row,
+  VoidCallback refresh,
+) {
+  final terbit = row['is_published'] != false;
+  return PopupMenuButton<String>(
+    icon: const Icon(Icons.more_vert),
+    onSelected: (aksi) async {
+      switch (aksi) {
+        case 'edit':
+          await _editKelompok(context, table, row, refresh);
+        case 'terbit':
+        case 'draf':
+          await _setTerbit(context, row, aksi == 'terbit', refresh);
+        case 'hapus':
+          await _hapusKelompok(context, table, row, refresh);
+      }
+    },
+    itemBuilder: (_) => [
+      const PopupMenuItem(value: 'edit', child: Text('Edit')),
+      if (table == 'materi')
+        PopupMenuItem(
+          value: terbit ? 'draf' : 'terbit',
+          child: Text(terbit ? 'Jadikan draf' : 'Terbitkan'),
+        ),
+      const PopupMenuItem(value: 'hapus', child: Text('Hapus')),
+    ],
+  );
+}
+
+Future<void> _setTerbit(
+  BuildContext context,
+  Map<String, dynamic> row,
+  bool terbit,
+  VoidCallback refresh,
+) async {
+  try {
+    await Supabase.instance.client
+        .from('materi')
+        .update({'is_published': terbit})
+        .eq('id', row['id']);
+    refresh();
+  } catch (_) {
+    if (context.mounted) {
+      showAppSnackBar(
+        context,
+        'Gagal mengubah status terbit.',
+        type: AppSnackType.error,
+      );
+    }
+  }
+}
+
+Future<void> _editKelompok(
+  BuildContext context,
+  String table,
+  Map<String, dynamic> row,
+  VoidCallback refresh,
+) async {
+  final judul = TextEditingController(text: row['judul'] as String? ?? '');
+  final deskripsi = TextEditingController(
+    text: row['deskripsi'] as String? ?? '',
+  );
+  final urutan = TextEditingController(
+    text: '${(row['urutan'] as num?)?.toInt() ?? 1}',
+  );
+  var terbit = row['is_published'] != false;
+  final simpan = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, setState) => AlertDialog(
+        title: Text(
+          table == 'materi' ? 'Edit materi utama' : 'Edit submateri',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: judul,
+                decoration: const InputDecoration(labelText: 'Judul'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: deskripsi,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Deskripsi'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: urutan,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Urutan'),
+              ),
+              if (table == 'materi')
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Terbitkan untuk pengguna'),
+                  value: terbit,
+                  onChanged: (v) => setState(() => terbit = v),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (judul.text.trim().isEmpty) return;
+              Navigator.pop(dialog, true);
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (simpan != true || !context.mounted) return;
+  try {
+    await Supabase.instance.client
+        .from(table)
+        .update({
+          'judul': judul.text.trim(),
+          'deskripsi': deskripsi.text.trim(),
+          'urutan': int.tryParse(urutan.text.trim()) ?? 1,
+          if (table == 'materi') 'is_published': terbit,
+        })
+        .eq('id', row['id']);
+    refresh();
+  } catch (_) {
+    if (context.mounted) {
+      showAppSnackBar(
+        context,
+        'Gagal menyimpan. Cek izin admin.',
+        type: AppSnackType.error,
+      );
+    }
+  }
+}
+
+Future<void> _hapusKelompok(
+  BuildContext context,
+  String table,
+  Map<String, dynamic> row,
+  VoidCallback refresh,
+) async {
+  final yakin = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Hapus?'),
+      content: Text('"${_judul(row)}" akan dihapus permanen.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('Hapus'),
+        ),
+      ],
+    ),
+  );
+  if (yakin != true || !context.mounted) return;
+  try {
+    await Supabase.instance.client.from(table).delete().eq('id', row['id']);
+    refresh();
+  } catch (_) {
+    if (context.mounted) {
+      showAppSnackBar(
+        context,
+        'Gagal menghapus. Hapus pelajaran/submateri di dalamnya dulu.',
+        type: AppSnackType.error,
+      );
+    }
+  }
+}
+
 /// Form admin untuk menambah/mengubah satu pelajaran.
 class _DetailPelajaran extends StatefulWidget {
   const _DetailPelajaran({required this.row, required this.admin});
@@ -1269,11 +1485,15 @@ class _MateriTile extends StatelessWidget {
     this.subtitle,
     required this.icon,
     required this.onTap,
+    this.draf = false,
+    this.trailing,
   });
   final String title;
   final String? subtitle;
   final IconData icon;
   final VoidCallback onTap;
+  final bool draf;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => AppCard(
@@ -1283,11 +1503,33 @@ class _MateriTile extends StatelessWidget {
     child: ListTile(
       minTileHeight: 60,
       leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-      title: Text(title),
+      title: Row(
+        children: [
+          Flexible(child: Text(title)),
+          if (draf) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
+              child: const Text(
+                'Draf',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.warning,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
       subtitle: subtitle == null || subtitle!.trim().isEmpty
           ? null
           : Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: trailing ?? const Icon(Icons.chevron_right),
       onTap: onTap,
     ),
   );
@@ -1313,6 +1555,47 @@ void _buka(BuildContext context, String title, Widget child) {
 // TAMBAHAN (kode di atas tidak diubah)
 // ---------------------------------------------------------------------------
 
+/// Bab tujuan "lanjut belajar": bab pertama yang belum selesai, hanya pada
+/// materi terbit dan hanya bab yang punya pelajaran.
+typedef BabLanjut = ({String materiId, Object babId, int selesai, int total});
+
+/// Aturan tunggal untuk beranda, katalog, dan tombol "Lanjut belajar".
+///
+/// Bab kosong dilewati, bukan dijadikan target dan bukan penghalang: bab
+/// tanpa pelajaran tidak pernah bisa ditandai selesai, jadi kalau ikut dihitung
+/// semua bab sesudahnya akan terkunci selamanya.
+BabLanjut? pilihBabLanjut({
+  required List<Map<String, dynamic>> materi,
+  required List<Map<String, dynamic>> babs,
+  required Set<String> selesai,
+  required Set<String> babBerisi,
+}) {
+  for (final m in materi) {
+    final materiId = m['id'].toString();
+    final milik = babs
+        .where(
+          (b) =>
+              b['materi_id'].toString() == materiId &&
+              babBerisi.contains(b['id'].toString()),
+        )
+        .toList();
+    if (milik.isEmpty) continue;
+    final selesaiBab = milik
+        .where((b) => selesai.contains(b['id'].toString()))
+        .length;
+    for (final b in milik) {
+      if (selesai.contains(b['id'].toString())) continue;
+      return (
+        materiId: materiId,
+        babId: b['id'] as Object,
+        selesai: selesaiBab,
+        total: milik.length,
+      );
+    }
+  }
+  return null;
+}
+
 /// Dipanggil tombol "Lanjut belajar" di beranda.
 ///
 /// Membaca `progres_bab`, mencari bab pertama yang belum selesai (materi
@@ -1333,6 +1616,7 @@ Future<void> bukaLanjutBelajar(BuildContext context) async {
         .select('id, materi_id')
         .order('urutan', ascending: true)
         .order('id', ascending: true);
+    final semuaIsi = await client.from('isi_materi').select('bab_id');
 
     final userId = client.auth.currentUser?.id;
     var selesai = <String>{};
@@ -1344,28 +1628,19 @@ Future<void> bukaLanjutBelajar(BuildContext context) async {
       selesai = progres.map<String>((r) => r['bab_id'].toString()).toSet();
     }
 
-    // Bab pertama yang belum selesai, menurut urutan materi lalu urutan bab.
-    String? materiId;
-    Object? babId;
-    for (final m in materi) {
-      final id = m['id'].toString();
-      for (final b in babs) {
-        if (b['materi_id'].toString() != id) continue;
-        if (!selesai.contains(b['id'].toString())) {
-          materiId = id;
-          babId = b['id'] as Object;
-          break;
-        }
-      }
-      if (babId != null) break;
-    }
+    final target = pilihBabLanjut(
+      materi: materi,
+      babs: babs,
+      selesai: selesai,
+      babBerisi: semuaIsi.map((r) => r['bab_id'].toString()).toSet(),
+    );
 
     if (!context.mounted) return;
 
-    if (materiId == null || babId == null) {
+    if (target == null) {
       showAppSnackBar(
         context,
-        'Semua bab sudah selesai. Kamu bisa mengulang dari daftar materi.',
+        'Semua submateri sudah selesai. Kamu bisa mengulang dari daftar materi.',
         type: AppSnackType.success,
       );
       _buka(context, 'Materi', const KatalogMateriPage());
@@ -1375,8 +1650,8 @@ Future<void> bukaLanjutBelajar(BuildContext context) async {
     final isi = await client
         .from('isi_materi')
         .select()
-        .eq('materi_id', materiId)
-        .eq('bab_id', babId)
+        .eq('materi_id', target.materiId)
+        .eq('bab_id', target.babId)
         .order('urutan', ascending: true);
     if (!context.mounted) return;
 
@@ -1394,8 +1669,8 @@ Future<void> bukaLanjutBelajar(BuildContext context) async {
         builder: (_) => _PemutarLatihan(
           rows: isi,
           startIndex: 0,
-          materiId: materiId!,
-          babId: babId!,
+          materiId: target.materiId,
+          babId: target.babId,
         ),
       ),
     );
