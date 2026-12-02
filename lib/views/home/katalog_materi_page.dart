@@ -1035,9 +1035,9 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              if (!widget.admin && gambar != null && gambar.isNotEmpty) ...[
+              if (!widget.admin && _fotoUrl != null && _fotoUrl!.isNotEmpty) ...[
                 MateriGambarView(
-                  url: gambar,
+                  url: _fotoUrl!,
                   judulPratinjau: _judul(widget.row),
                 ),
                 const SizedBox(height: 12),

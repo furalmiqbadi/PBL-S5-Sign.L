@@ -122,7 +122,7 @@ class _HomePageState extends State<HomePage> {
           .order('urutan', ascending: true);
       final babs = await client
           .from('bab_materi')
-          .select('id, materi_id, judul')
+          .select('id, materi_id, judul, gambar_url')
           .order('urutan', ascending: true)
           .order('id', ascending: true);
       if (materi.isEmpty || babs.isEmpty) return null;
@@ -140,6 +140,11 @@ class _HomePageState extends State<HomePage> {
       String judulDari(Map<String, dynamic> row) {
         final j = (row['judul'] as String?)?.trim() ?? '';
         return j.isEmpty ? 'Tanpa judul' : j;
+      }
+
+      String? gambarDari(Map<String, dynamic> row) {
+        final g = (row['gambar_url'] as String?)?.trim();
+        return (g == null || g.isEmpty) ? null : g;
       }
 
       for (final m in materi) {
@@ -162,6 +167,7 @@ class _HomePageState extends State<HomePage> {
                 ' \u2022 ${isi.length} gestur',
             progres: milik.isEmpty ? 0 : jumlahSelesai / milik.length,
             semuaSelesai: false,
+            gambar: gambarDari(milik[i]),
           );
         }
       }
@@ -390,9 +396,9 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(info.judul, style: AppTextStyles.titleLarge),
-          if (gambar != null && gambar.isNotEmpty)
+          if (info.gambar != null && info.gambar!.isNotEmpty)
             Image(
-              image: gambarJaringan(gambar),
+              image: gambarJaringan(info.gambar!),
               height: 104,
               fit: BoxFit.cover,
               filterQuality: FilterQuality.high,
@@ -408,7 +414,6 @@ class _HomePageState extends State<HomePage> {
                     ),
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),
-          Text(bab.title, style: AppTextStyles.titleLarge),
           const SizedBox(height: 4),
           Text(info.keterangan, style: AppTextStyles.bodySmall),
           const SizedBox(height: 10),
@@ -834,10 +839,12 @@ class _LanjutInfo {
     required this.keterangan,
     required this.progres,
     required this.semuaSelesai,
+    this.gambar,
   });
 
   final String judul;
   final String keterangan;
   final double progres;
   final bool semuaSelesai;
+  final String? gambar;
 }
