@@ -44,6 +44,9 @@ Future<void> main() async {
         authOptions: FlutterAuthClientOptions(
           persistSession: true,
           autoRefreshToken: true,
+          // Implicit agar tautan reset dari email tetap valid saat dibuka di
+          // browser/perangkat lain (PKCE butuh verifier di konteks yang sama).
+          authFlowType: AuthFlowType.implicit,
           localStorage: SecureSessionStorage(
             legacyKey: _kunciSesiLama,
           ),

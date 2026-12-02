@@ -13,6 +13,9 @@ class AuthRecovery {
   /// Kunci penyimpanan code verifier PKCE milik gotrue.
   static const String _codeVerifierKey = 'supabase.auth.token-code-verifier';
 
+  /// Ditulis sebelum tautan reset dikirim, dibaca sekali saat tautan dibuka.
+  static const String pendingKey = 'signl.pending_password_reset';
+
   /// Pesan ramah saat tautan recovery ditolak Supabase (`?error=...`),
   /// mis. tautan kedaluwarsa atau sudah dipakai.
   static String? initialErrorMessage;
@@ -50,11 +53,16 @@ class AuthRecovery {
         uri.queryParameters.containsKey('code') || fragment.containsKey('code');
     if (!hasCode) return false;
 
-    // Pada alur PKCE tipe redirect (mis. passwordRecovery / signup) ikut
-    // disimpan bersama code verifier. Hanya recovery yang boleh membuka
-    // halaman kata sandi baru.
     try {
       final prefs = await SharedPreferences.getInstance();
+      // Penanda paling andal: aplikasi sendiri yang baru meminta tautan reset.
+      if (prefs.getBool(pendingKey) == true) {
+        await prefs.remove(pendingKey);
+        return true;
+      }
+      // Pada alur PKCE tipe redirect (mis. passwordRecovery / signup) ikut
+      // disimpan bersama code verifier. Hanya recovery yang boleh membuka
+      // halaman kata sandi baru.
       final verifier = prefs.getString(_codeVerifierKey);
       if (verifier == null) {
         // Verifier bisa tidak ada bila tautan dibuka di perangkat/browser
@@ -68,7 +76,7 @@ class AuthRecovery {
       }
       return verifier.endsWith('/passwordRecovery');
     } catch (e) {
-      debugPrint('[AuthRecovery] Gagal membaca code verifier: $e');
+      debugPrint('[AuthRecovery] Gagal membaca penanda reset: $e');
       return true;
     }
   }

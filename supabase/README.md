@@ -61,6 +61,7 @@ postingan/komentar, kolom semat komentar, status blokir pengguna, target konten
 pada laporan (plus index anti-laporan ganda), kebijakan RLS admin, dan larangan
 menulis bagi pengguna yang diblokir. Jalankan setelah migrasi chat di atas.
 
-Reset kata sandi dengan kode 6 digit memakai OTP email Supabase. Ubah template
-email "Magic Link" di Supabase agar memuat `{{ .Token }}`, lalu aktifkan OTP
-pada Authentication > Providers > Email.
+Reset kata sandi memakai tautan email Supabase yang diarahkan ke aplikasi web
+(https://furalmiqbadi.my.id/pbl/signl/). Pastikan URL itu terdaftar di
+Authentication > URL Configuration > Redirect URLs. Tidak perlu mengubah
+template email.

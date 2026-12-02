@@ -1,13 +1,22 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'auth_recovery.dart';
 
 /// Service layer untuk autentikasi menggunakan Supabase Auth.
 class AuthService {
   final SupabaseClient? _customClient;
 
-  /// Tautan kembali ke aplikasi setelah pengguna mengeklik email reset.
-  /// Harus terdaftar di Supabase > Authentication > URL Configuration.
-  static const String resetRedirect = 'signl://reset';
+  /// Halaman web yang menangani tautan reset untuk semua perangkat.
+  ///
+  /// Deep link `signl://reset` tidak dipakai lagi: tautan email selalu
+  /// membuka versi web, jadi reset tetap jalan walau aplikasi tidak terpasang
+  /// atau browser memblokir skema kustom.
+  static const String webResetUrl = 'https://furalmiqbadi.my.id/pbl/signl/';
+
+  /// Tautan kembali setelah pengguna mengeklik email reset.
+  static const String resetRedirect = webResetUrl;
 
   AuthService({SupabaseClient? client}) : _customClient = client;
 
@@ -285,62 +294,20 @@ class AuthService {
     }
 
     try {
+      // Tandai bahwa tautan berikutnya adalah reset, agar aplikasi web tahu
+      // harus membuka halaman kata sandi baru (alur PKCE hanya membawa ?code).
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(AuthRecovery.pendingKey, true);
       await client.auth.resetPasswordForEmail(
         email.trim(),
-        // Web: kembali ke path aplikasi (bukan origin saja). Android/iOS:
-        // kembali lewat deep link yang terdaftar di Supabase Redirect URLs.
+        // Semua perangkat memakai halaman web agar tautan tetap bisa dibuka
+        // walau deep link aplikasi diblokir browser.
         redirectTo: kIsWeb ? webRedirectUrl : resetRedirect,
       );
     } on AuthException catch (e) {
       throw Exception(friendlyMessage(e.message));
     } catch (e) {
       throw Exception('Gagal mengirim tautan reset: $e');
-    }
-  }
-
-  /// Kirim kode OTP ke email (jalur cadangan tanpa tautan).
-  ///
-  /// Template email Supabase harus memuat `{{ .Token }}` agar kode terlihat.
-  Future<void> sendResetCode(String email) async {
-    final client = _safeClient;
-    if (client == null) {
-      throw Exception('Supabase belum terhubung. Coba lagi nanti.');
-    }
-    try {
-      await client.auth.signInWithOtp(
-        email: email.trim(),
-        shouldCreateUser: false,
-        emailRedirectTo: kIsWeb ? webRedirectUrl : resetRedirect,
-      );
-    } on AuthException catch (e) {
-      throw Exception(friendlyMessage(e.message));
-    } catch (e) {
-      throw Exception('Gagal mengirim kode: $e');
-    }
-  }
-
-  /// Verifikasi kode OTP lalu buka sesi agar kata sandi bisa diganti.
-  Future<void> verifyResetCode({
-    required String email,
-    required String code,
-  }) async {
-    final client = _safeClient;
-    if (client == null) {
-      throw Exception('Supabase belum terhubung. Coba lagi nanti.');
-    }
-    if (code.trim().length < 6) {
-      throw Exception('Kode terdiri dari 6 digit.');
-    }
-    try {
-      await client.auth.verifyOTP(
-        type: OtpType.email,
-        email: email.trim(),
-        token: code.trim(),
-      );
-    } on AuthException catch (e) {
-      throw Exception(friendlyMessage(e.message));
-    } catch (e) {
-      throw Exception('Kode tidak valid atau kedaluwarsa.');
     }
   }
 
