@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../controllers/notification_controller.dart';
 import '../../models/bab_model.dart';
@@ -20,7 +21,8 @@ import '../widgets/home_header.dart';
 import '../widgets/leaderboard.dart';
 import '../widgets/materi_gambar_view.dart';
 import '../widgets/user_avatar.dart';
-import 'detail_materi_page.dart';
+// Sesuaikan path bila katalog_materi_page.dart ada di folder lain.
+import 'katalog_materi_page.dart';
 import 'kuis_page.dart';
 
 /// Halaman Beranda: sapaan, statistik belajar, lanjut belajar, ringkasan
@@ -54,6 +56,7 @@ class _HomePageState extends State<HomePage> {
 
   ProfilPengguna? _profil;
   List<Bab> _bab = const [];
+  _LanjutInfo? _lanjut;
   List<PostRingkas> _posts = const [];
   List<ProfilPengguna> _papan = const [];
   bool _loading = true;
@@ -85,14 +88,18 @@ class _HomePageState extends State<HomePage> {
         .fetchLeaderboard(batas: 3)
         .catchError((_) => <ProfilPengguna>[]);
 
+    final lanjutFuture = _muatLanjut();
+
     final profil = await profilFuture;
     final bab = await babFuture;
     final posts = await postsFuture;
     final papan = await papanFuture;
+    final lanjut = await lanjutFuture;
     if (!mounted) return;
     setState(() {
       _profil = profil;
       _bab = bab;
+      _lanjut = lanjut;
       _posts = posts;
       _papan = papan;
       _loading = false;
@@ -102,15 +109,73 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  /// Bab yang sedang dikerjakan, atau bab pertama yang sudah terbuka.
-  Bab? get _babAktif {
-    for (final bab in _bab) {
-      if (bab.isInProgress) return bab;
+  /// Bab yang sedang dipelajari menurut `progres_bab`: bab pertama (menurut
+  /// urutan materi lalu urutan bab) yang belum selesai. Aturannya sama dengan
+  /// `bukaLanjutBelajar` di katalog_materi_page.dart.
+  Future<_LanjutInfo?> _muatLanjut() async {
+    try {
+      final client = Supabase.instance.client;
+      final materi = await client
+          .from('materi')
+          .select('id, judul')
+          .eq('is_published', true)
+          .order('urutan', ascending: true);
+      final babs = await client
+          .from('bab_materi')
+          .select('id, materi_id, judul')
+          .order('urutan', ascending: true)
+          .order('id', ascending: true);
+      if (materi.isEmpty || babs.isEmpty) return null;
+
+      final userId = client.auth.currentUser?.id;
+      var selesai = <String>{};
+      if (userId != null) {
+        final progres = await client
+            .from('progres_bab')
+            .select('bab_id')
+            .eq('user_id', userId);
+        selesai = progres.map<String>((r) => r['bab_id'].toString()).toSet();
+      }
+
+      String judulDari(Map<String, dynamic> row) {
+        final j = (row['judul'] as String?)?.trim() ?? '';
+        return j.isEmpty ? 'Tanpa judul' : j;
+      }
+
+      for (final m in materi) {
+        final milik = babs
+            .where((b) => b['materi_id'].toString() == m['id'].toString())
+            .toList();
+        final jumlahSelesai = milik
+            .where((b) => selesai.contains(b['id'].toString()))
+            .length;
+        for (var i = 0; i < milik.length; i++) {
+          if (selesai.contains(milik[i]['id'].toString())) continue;
+          final isi = await client
+              .from('isi_materi')
+              .select('id')
+              .eq('bab_id', milik[i]['id']);
+          return _LanjutInfo(
+            judul: judulDari(milik[i]),
+            keterangan:
+                '${judulDari(m)} \u2022 Bab ${i + 1} dari ${milik.length}'
+                ' \u2022 ${isi.length} gestur',
+            progres: milik.isEmpty ? 0 : jumlahSelesai / milik.length,
+            semuaSelesai: false,
+          );
+        }
+      }
+
+      // Semua bab di semua materi sudah selesai.
+      return _LanjutInfo(
+        judul: judulDari(materi.first),
+        keterangan: 'Semua bab sudah selesai',
+        progres: 1,
+        semuaSelesai: true,
+      );
+    } catch (_) {
+      return null;
     }
-    for (final bab in _bab) {
-      if (!bab.isLocked) return bab;
-    }
-    return null;
   }
 
   int get _modulSelesai => _bab.where((b) => b.isCompleted).length;
@@ -126,16 +191,10 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// Membuka pemutar latihan di bab pertama yang belum selesai menurut
+  /// `progres_bab`. Fungsinya ada di katalog_materi_page.dart.
   Future<void> _continueLearning() async {
-    final bab = _babAktif;
-    if (bab == null) {
-      showAppSnackBar(context, 'Belum ada materi untuk dilanjutkan.');
-      return;
-    }
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => DetailMateriPage(materiId: bab.id)),
-    );
+    await bukaLanjutBelajar(context);
     if (mounted) _muat();
   }
 
@@ -320,17 +379,17 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildContinueLearningCard() {
-    final bab = _babAktif;
-    if (bab == null) {
+    final info = _lanjut;
+    if (info == null) {
       return const AppCard(child: Text('Belum ada materi yang tersedia.'));
     }
-    final gambar = bab.gambarUrl;
     return AppCard(
       padding: const EdgeInsets.all(16),
       borderRadius: AppRadii.md,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(info.judul, style: AppTextStyles.titleLarge),
           if (gambar != null && gambar.isNotEmpty)
             Image(
               image: gambarJaringan(gambar),
@@ -351,10 +410,10 @@ class _HomePageState extends State<HomePage> {
             ),
           Text(bab.title, style: AppTextStyles.titleLarge),
           const SizedBox(height: 4),
-          Text(bab.progressText, style: AppTextStyles.bodySmall),
+          Text(info.keterangan, style: AppTextStyles.bodySmall),
           const SizedBox(height: 10),
           LinearProgressIndicator(
-            value: bab.progress,
+            value: info.progres,
             minHeight: 6,
             borderRadius: BorderRadius.circular(AppRadii.pill),
             semanticsLabel: 'Progres materi',
@@ -362,7 +421,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _continueLearning,
-            child: const Text('Lanjut belajar'),
+            child: Text(info.semuaSelesai ? 'Ulangi materi' : 'Lanjut belajar'),
           ),
         ],
       ),
@@ -766,4 +825,19 @@ String formatWaktuSingkat(DateTime? waktu) {
   if (diff.inHours < 24) return '${diff.inHours}j lalu';
   if (diff.inDays == 1) return 'Kemarin';
   return '${diff.inDays}h lalu';
+}
+
+/// Ringkasan untuk kartu "Lanjutkan belajar" di Beranda.
+class _LanjutInfo {
+  const _LanjutInfo({
+    required this.judul,
+    required this.keterangan,
+    required this.progres,
+    required this.semuaSelesai,
+  });
+
+  final String judul;
+  final String keterangan;
+  final double progres;
+  final bool semuaSelesai;
 }

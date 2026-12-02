@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/isi_materi_controller.dart';
@@ -56,8 +57,13 @@ class _IsiMateriPageState extends State<IsiMateriPage> {
       if (found >= 0) start = found;
     }
 
-    _controller = IsiMateriController(daftarGestur: list, startIndex: start);
+    _controller = IsiMateriController(
+      daftarGestur: list,
+      startIndex: start,
+    );
+
     _controller.onBack = () => Navigator.of(context).pop();
+
     _controller.onOpenCamera = () {
       Navigator.push(
         context,
@@ -69,22 +75,28 @@ class _IsiMateriPageState extends State<IsiMateriPage> {
         ),
       );
     };
+
     _controller.onFinished = _simpanProgres;
   }
 
-  /// Menyimpan jumlah huruf yang sudah dipelajari lalu menutup halaman.
-  void _simpanProgres() {
+  /// Menyimpan progres latihan huruf lalu menutup halaman.
+  Future<void> _simpanProgres() async {
     final total = _controller.daftarGestur.length;
-    _materiService.simpanProgresHuruf(
+
+    await _materiService.simpanProgresHuruf(
       materiId: widget.materiId,
       hurufDipelajari: total,
       totalHuruf: total,
     );
+
+    if (!mounted) return;
+
     showAppSnackBar(
       context,
       'Latihan selesai. Progres tersimpan.',
       type: AppSnackType.success,
     );
+
     Navigator.of(context).pop();
   }
 
@@ -110,14 +122,24 @@ class _IsiMateriPageState extends State<IsiMateriPage> {
                     child: _controller.isEmpty
                         ? _buildEmptyState()
                         : ListView(
-                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                            padding: const EdgeInsets.fromLTRB(
+                              20,
+                              4,
+                              20,
+                              24,
+                            ),
                             children: [
                               GesturPreview(
-                                  assetPath: _controller.gestur.assetPath),
+                                assetPath: _controller.gestur.assetPath,
+                              ),
                               const SizedBox(height: 12),
-                              GesturDescriptionCard(gestur: _controller.gestur),
+                              GesturDescriptionCard(
+                                gestur: _controller.gestur,
+                              ),
                               const SizedBox(height: 16),
-                              LatihanProgressBar(gestur: _controller.gestur),
+                              LatihanProgressBar(
+                                gestur: _controller.gestur,
+                              ),
                             ],
                           ),
                   ),
