@@ -39,6 +39,7 @@ class LaporanItem {
   final String id;
   final String tipe;
   final String pelapor;
+  final String? pelaporId;
   final String terlapor;
   final String alasan;
   final String detail;
@@ -53,6 +54,7 @@ class LaporanItem {
     required this.id,
     required this.tipe,
     required this.pelapor,
+    this.pelaporId,
     required this.terlapor,
     required this.alasan,
     required this.detail,
@@ -68,6 +70,7 @@ class LaporanItem {
         id: row['id'].toString(),
         tipe: (row['tipe'] as String?) ?? 'post',
         pelapor: (row['pelapor'] as String?) ?? labelNamaNetral,
+        pelaporId: (row['pelapor_id'] ?? row['user_id'])?.toString(),
         terlapor: (row['terlapor'] as String?) ?? labelNamaNetral,
         alasan: (row['alasan'] as String?) ?? '-',
         detail: (row['detail'] as String?) ?? '',
@@ -980,8 +983,11 @@ class AdminService {
   }) async {
     final client = _requireClient();
     final adminId = _adminId;
+    if (adminId == null) {
+      throw Exception('Sesi admin tidak aktif.');
+    }
 
-    final pelaporId = await _cariPelaporId(client, laporan.pelapor);
+    final pelaporId = await _cariPelaporId(client, laporan);
     if (pelaporId == null) {
       throw Exception(
         'Akun pelapor "${laporan.pelapor}" tidak ditemukan di profil. '
@@ -997,35 +1003,129 @@ class AdminService {
             ? 'Laporan sudah dieksekusi.'
             : 'Laporan sudah dieksekusi. Catatan admin: ${alasan.trim()}');
 
-    final lama = await client
-        .from('conversations')
-        .select('id')
-        .eq('laporan_id', laporan.id)
-        .limit(1);
-    final lamaId = lama.isEmpty ? null : lama.first['id']?.toString();
-
     final String conversationId;
-    if (lamaId == null) {
-      final row = await client
+    bool pakaiConversations = true;
+    String? convId;
+    try {
+      convId = await _kirimPesanViaConversations(
+        client: client,
+        adminId: adminId,
+        pelaporId: pelaporId,
+        laporan: laporan,
+        isi: isi,
+      );
+    } on PostgrestException catch (e) {
+      if (_masalahSkemaChat(e)) {
+        pakaiConversations = false;
+      } else {
+        rethrow;
+      }
+    }
+
+    if (pakaiConversations && convId != null) {
+      conversationId = convId;
+    } else {
+      conversationId = await _kirimPesanViaChatRooms(
+        client: client,
+        adminId: adminId,
+        pelaporId: pelaporId,
+        isi: isi,
+      );
+    }
+
+    await _tandaiLaporanDibalas(
+      client: client,
+      laporanId: laporan.id,
+      isi: isi,
+      alasan: alasan.trim(),
+      conversationId: conversationId,
+    );
+
+    await catatLog(
+      template == 'ditolak'
+          ? 'Menolak laporan "${laporan.alasan}" dari ${laporan.pelapor}'
+          : 'Mengeksekusi laporan "${laporan.alasan}" dari ${laporan.pelapor}',
+    );
+    return conversationId;
+  }
+
+  bool _masalahSkemaChat(PostgrestException e) {
+    final msg = e.message.toLowerCase();
+    return e.code == 'PGRST204' ||
+        e.code == 'PGRST205' ||
+        e.code == '42P01' ||
+        e.code == '42703' ||
+        msg.contains('conversations') ||
+        msg.contains('conversation_id') ||
+        msg.contains('laporan_id') ||
+        msg.contains('could not find');
+  }
+
+  Future<String> _kirimPesanViaConversations({
+    required SupabaseClient client,
+    required String adminId,
+    required String pelaporId,
+    required LaporanItem laporan,
+    required String isi,
+  }) async {
+    String? lamaId;
+    try {
+      final lama = await client
           .from('conversations')
-          .insert({
-            'user_id': pelaporId,
-            'admin_id': adminId,
-            'laporan_id': laporan.id,
-            'judul': 'Laporan ${laporan.alasan}',
-            'last_message': isi,
-            'last_message_at': DateTime.now().toUtc().toIso8601String(),
-            'unread_count': 1,
-            'is_read_only': true,
-          })
           .select('id')
-          .single();
-      conversationId = row['id'].toString();
+          .eq('laporan_id', laporan.id)
+          .limit(1);
+      lamaId = lama.isEmpty ? null : lama.first['id']?.toString();
+    } on PostgrestException catch (e) {
+      if (!_masalahSkemaChat(e)) rethrow;
+      final lama = await client
+          .from('conversations')
+          .select('id')
+          .eq('user_id', pelaporId)
+          .eq('admin_id', adminId)
+          .limit(1);
+      lamaId = lama.isEmpty ? null : lama.first['id']?.toString();
+    }
+
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    String conversationId;
+    if (lamaId == null) {
+      try {
+        final row = await client
+            .from('conversations')
+            .insert({
+              'user_id': pelaporId,
+              'admin_id': adminId,
+              'laporan_id': laporan.id,
+              'judul': 'Laporan ${laporan.alasan}',
+              'last_message': isi,
+              'last_message_at': nowIso,
+              'unread_count': 1,
+              'is_read_only': true,
+            })
+            .select('id')
+            .single();
+        conversationId = row['id'].toString();
+      } on PostgrestException catch (e) {
+        if (!_masalahSkemaChat(e)) rethrow;
+        final row = await client
+            .from('conversations')
+            .insert({
+              'user_id': pelaporId,
+              'admin_id': adminId,
+              'judul': 'Laporan ${laporan.alasan}',
+              'last_message': isi,
+              'last_message_at': nowIso,
+            })
+            .select('id')
+            .single();
+        conversationId = row['id'].toString();
+      }
     } else {
       conversationId = lamaId;
       await client.from('conversations').update({
         'last_message': isi,
-        'last_message_at': DateTime.now().toUtc().toIso8601String(),
+        'last_message_at': nowIso,
         'unread_count': 1,
         'admin_id': adminId,
       }).eq('id', conversationId);
@@ -1038,25 +1138,89 @@ class AdminService {
       'dari_admin': true,
     });
 
-    await client.from('laporan').update({
-      'status': 'dibalas',
-      'balasan': isi,
-      'alasan_balasan': alasan.trim(),
-      'dibalas_at': DateTime.now().toUtc().toIso8601String(),
-      'conversation_id': conversationId,
-    }).eq('id', laporan.id);
-
-    await catatLog(
-      template == 'ditolak'
-          ? 'Menolak laporan "${laporan.alasan}" dari ${laporan.pelapor}'
-          : 'Mengeksekusi laporan "${laporan.alasan}" dari ${laporan.pelapor}',
-    );
     return conversationId;
   }
 
-  Future<String?> _cariPelaporId(SupabaseClient client, String nama) async {
-    final bersih = nama.trim();
-    if (bersih.isEmpty) return null;
+  Future<String> _kirimPesanViaChatRooms({
+    required SupabaseClient client,
+    required String adminId,
+    required String pelaporId,
+    required String isi,
+  }) async {
+    final roomRes = await client.rpc(
+      'get_or_create_direct_chat',
+      params: {'target_user_id': pelaporId},
+    );
+    final roomId = roomRes.toString();
+
+    await client.from('chat_messages').insert({
+      'room_id': roomId,
+      'sender_id': adminId,
+      'body': isi,
+    });
+
+    try {
+      await client.from('notifications').insert({
+        'user_id': pelaporId,
+        'category': 'chat',
+        'title': 'Balasan Admin untuk Laporanmu',
+        'body': isi,
+        'action_label': 'Buka chat',
+        'target_type': 'chat',
+        'target_id': roomId,
+      });
+    } catch (e) {
+      debugPrint('[Admin] Notifikasi balasan laporan gagal: $e');
+    }
+
+    return roomId;
+  }
+
+  Future<void> _tandaiLaporanDibalas({
+    required SupabaseClient client,
+    required String laporanId,
+    required String isi,
+    required String alasan,
+    required String conversationId,
+  }) async {
+    final fullPayload = {
+      'status': 'dibalas',
+      'balasan': isi,
+      'alasan_balasan': alasan,
+      'dibalas_at': DateTime.now().toUtc().toIso8601String(),
+      'conversation_id': conversationId,
+    };
+    try {
+      await client.from('laporan').update(fullPayload).eq('id', laporanId);
+      return;
+    } on PostgrestException catch (e) {
+      if (!_masalahSkemaChat(e) &&
+          !e.message.toLowerCase().contains('balasan')) {
+        rethrow;
+      }
+    }
+
+    try {
+      await client.from('laporan').update({
+        'status': 'dibalas',
+        'balasan': isi,
+      }).eq('id', laporanId);
+    } on PostgrestException catch (_) {
+      await client
+          .from('laporan')
+          .update({'status': 'dibalas'}).eq('id', laporanId);
+    }
+  }
+
+  Future<String?> _cariPelaporId(
+    SupabaseClient client,
+    LaporanItem laporan,
+  ) async {
+    final directId = laporan.pelaporId?.trim();
+    if (directId != null && directId.isNotEmpty) return directId;
+
+    final bersih = laporan.pelapor.trim();
+    if (bersih.isEmpty || bersih == labelNamaNetral) return null;
     try {
       final rows = await client
           .from('profiles')
@@ -1070,6 +1234,12 @@ class AdminService {
           .ilike('username', bersih)
           .limit(1);
       if (username.isNotEmpty) return username.first['id']?.toString();
+      final partial = await client
+          .from('profiles')
+          .select('id')
+          .ilike('full_name', '%$bersih%')
+          .limit(1);
+      if (partial.isNotEmpty) return partial.first['id']?.toString();
     } catch (e) {
       debugPrint('[Admin] Gagal mencari pelapor: $e');
     }

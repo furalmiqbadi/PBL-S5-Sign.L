@@ -12,6 +12,7 @@ import '../../services/ml_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/materi_gambar_view.dart';
 import '../widgets/section_header.dart';
 
 /// Halaman kamera latihan isyarat.
@@ -686,21 +687,11 @@ class _IsiBagianDeteksi extends StatelessWidget {
         ],
         if (bagian.adaFoto) ...[
           const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            child: Image.network(
-              bagian.fotoUrl!,
-              height: 150,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                height: 90,
-                alignment: Alignment.center,
-                color: AppColors.surfaceMuted,
-                child: const Icon(Icons.broken_image_rounded,
-                    color: AppColors.textMuted),
-              ),
-            ),
+          MateriGambarView(
+            url: bagian.fotoUrl!,
+            height: 220,
+            errorHeight: 90,
+            judulPratinjau: bagian.judul,
           ),
         ],
         if (bagian.adaVideo) ...[

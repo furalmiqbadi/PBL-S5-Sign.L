@@ -18,6 +18,19 @@ class ProfilService {
   static ProfilPengguna? _cache;
   static Future<ProfilPengguna?>? _inFlight;
 
+  /// Notifier yang dinaikkan setiap profil/reward berubah agar header dan profil
+  /// langsung memuat ulang angka XP, Diamond (`points`), dan Streak (`streak`).
+  static final ValueNotifier<int> perubahan = ValueNotifier<int>(0);
+
+  /// Memberi tahu seluruh tampilan yang menampilkan profil untuk menyegarkan data.
+  static void beriTandaBerubah() {
+    _cache = null;
+    _inFlight = null;
+    _cachePapan = null;
+    _cachePapanBatas = 0;
+    perubahan.value++;
+  }
+
   /// Cache papan peringkat (diambil sekali, dipakai ulang sampai [force]).
   static List<ProfilPengguna>? _cachePapan;
   static int _cachePapanBatas = 0;
@@ -29,6 +42,7 @@ class ProfilService {
     _inFlight = null;
     _cachePapan = null;
     _cachePapanBatas = 0;
+    perubahan.value++;
   }
 
   /// Kolom wajib yang sudah ada sejak awal.

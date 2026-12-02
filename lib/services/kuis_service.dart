@@ -1,5 +1,62 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'profil_service.dart';
+
+/// Progres pengerjaan kuis yang disimpan lokal agar tidak mengulang dari soal 1
+/// bila pengguna keluar di tengah kuis.
+class ProgresKuisLokal {
+  final int index;
+  final int benar;
+  final int? selected;
+  final bool checked;
+
+  const ProgresKuisLokal({
+    required this.index,
+    required this.benar,
+    required this.selected,
+    required this.checked,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'index': index,
+    'benar': benar,
+    'selected': selected,
+    'checked': checked,
+  };
+
+  factory ProgresKuisLokal.fromJson(Map<String, dynamic> json) =>
+      ProgresKuisLokal(
+        index: (json['index'] as num?)?.toInt() ?? 0,
+        benar: (json['benar'] as num?)?.toInt() ?? 0,
+        selected: (json['selected'] as num?)?.toInt(),
+        checked: json['checked'] == true,
+      );
+}
+
+/// Hasil penyimpanan skor kuis beserta pembaruan reward (XP, Diamond, Streak).
+class HasilSimpanKuis {
+  final bool saved;
+  final int xpEarned;
+  final int pointsEarned;
+  final int? streak;
+  final bool alreadyPassed;
+  final bool rewardSynced;
+  final String? errorMessage;
+
+  const HasilSimpanKuis({
+    required this.saved,
+    this.xpEarned = 0,
+    this.pointsEarned = 0,
+    this.streak,
+    this.alreadyPassed = false,
+    this.rewardSynced = false,
+    this.errorMessage,
+  });
+}
 
 /// Satu kuis (`kuis`) beserta jumlah soal dan jumlah soal yang sudah dikerjakan
 /// pengguna aktif.
@@ -161,11 +218,15 @@ class KuisService {
         try {
           final hasil = await client
               .from('hasil_kuis')
-              .select('kuis_id')
+              .select('kuis_id, skor')
               .eq('user_id', userId);
           for (final row in hasil) {
             final kuisId = row['kuis_id']?.toString();
-            if (kuisId != null) dikerjakan.add(kuisId);
+            final skor = (row['skor'] as num?)?.toInt();
+            // Anggap selesai bila nilai lulus (>= 60), atau bila baris tanpa kolom skor.
+            if (kuisId != null && (skor == null || skor >= 60)) {
+              dikerjakan.add(kuisId);
+            }
           }
         } on PostgrestException catch (e) {
           debugPrint('[Kuis] Gagal membaca hasil_kuis: ${e.message}');
@@ -239,25 +300,200 @@ class KuisService {
     }
   }
 
-  /// Menyimpan hasil kuis pengguna (`hasil_kuis` hanya punya kolom skor).
-  /// Mengembalikan `true` bila hasil tersimpan.
-  Future<bool> simpanHasil({required String kuisId, required int skor}) async {
+  String _kunciProgresLokal(String kuisId) =>
+      'kuis_progress_${_userId ?? 'anon'}_$kuisId';
+
+  /// Menyimpan posisi soal sementara agar tidak mengulang dari awal bila keluar.
+  Future<void> simpanProgresLokal({
+    required String kuisId,
+    required int index,
+    required int benar,
+    required int? selected,
+    required bool checked,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = ProgresKuisLokal(
+        index: index,
+        benar: benar,
+        selected: selected,
+        checked: checked,
+      ).toJson();
+      await prefs.setString(_kunciProgresLokal(kuisId), jsonEncode(payload));
+    } catch (e) {
+      debugPrint('[Kuis] Gagal menyimpan progres lokal: $e');
+    }
+  }
+
+  /// Membaca posisi soal tersimpan untuk [kuisId], bila ada.
+  Future<ProgresKuisLokal?> muatProgresLokal(String kuisId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kunciProgresLokal(kuisId));
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return ProgresKuisLokal.fromJson(decoded);
+      }
+      if (decoded is Map) {
+        return ProgresKuisLokal.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (e) {
+      debugPrint('[Kuis] Gagal membaca progres lokal: $e');
+    }
+    return null;
+  }
+
+  /// Menghapus progres sementara setelah kuis selesai atau diulang.
+  Future<void> hapusProgresLokal(String kuisId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kunciProgresLokal(kuisId));
+    } catch (e) {
+      debugPrint('[Kuis] Gagal menghapus progres lokal: $e');
+    }
+  }
+
+  /// Menyimpan hasil kuis pengguna sekaligus memperbarui XP, Diamond (`points`),
+  /// dan Streak (`streak`) lewat RPC `simpan_hasil_kuis_dan_reward`.
+  Future<HasilSimpanKuis> simpanHasilDanReward({
+    required String kuisId,
+    required int skor,
+    int xpReward = 0,
+  }) async {
     final client = _safeClient;
     final userId = _userId;
-    if (client == null || userId == null) return false;
+    if (client == null || userId == null) {
+      return const HasilSimpanKuis(
+        saved: false,
+        errorMessage: 'Sesi pengguna belum aktif.',
+      );
+    }
+
     try {
+      final rpcRes = await client.rpc(
+        'simpan_hasil_kuis_dan_reward',
+        params: {
+          'p_kuis_id': kuisId,
+          'p_skor': skor,
+        },
+      );
+      await ProfilService().profilSaya(force: true);
+      ProfilService.beriTandaBerubah();
+
+      if (rpcRes is Map) {
+        final map = Map<String, dynamic>.from(rpcRes);
+        return HasilSimpanKuis(
+          saved: map['saved'] != false,
+          xpEarned: (map['xp_earned'] as num?)?.toInt() ?? 0,
+          pointsEarned: (map['points_earned'] as num?)?.toInt() ?? 0,
+          streak: (map['streak'] as num?)?.toInt(),
+          alreadyPassed: map['already_passed'] == true,
+          rewardSynced: true,
+        );
+      }
+      return const HasilSimpanKuis(saved: true, rewardSynced: true);
+    } on PostgrestException catch (e) {
+      final msg = e.message.toLowerCase();
+      final rpcMissing = e.code == 'PGRST202' ||
+          e.code == '42883' ||
+          msg.contains('simpan_hasil_kuis_dan_reward') ||
+          msg.contains('could not find the function');
+      if (!rpcMissing) {
+        debugPrint('[Kuis] Gagal RPC simpan hasil: ${e.message}');
+        return HasilSimpanKuis(saved: false, errorMessage: e.message);
+      }
+    } catch (e) {
+      debugPrint('[Kuis] Kesalahan RPC simpan hasil: $e');
+    }
+
+    // Cadangan bila migrasi RPC `simpan_hasil_kuis_dan_reward` belum dijalankan:
+    // tetap simpan ke `hasil_kuis` terlebih dahulu.
+    try {
+      bool alreadyPassed = false;
+      try {
+        final prev = await client
+            .from('hasil_kuis')
+            .select('skor')
+            .eq('user_id', userId)
+            .eq('kuis_id', kuisId);
+        for (final r in prev) {
+          if (((r['skor'] as num?)?.toInt() ?? 0) >= 60) {
+            alreadyPassed = true;
+            break;
+          }
+        }
+      } catch (_) {}
+
       await client.from('hasil_kuis').insert({
         'user_id': userId,
         'kuis_id': kuisId,
         'skor': skor,
       });
-      return true;
+
+      var xpEarned = 0;
+      var pointsEarned = 0;
+      int? newStreak;
+      var rewardSynced = false;
+
+      if (skor >= 60) {
+        try {
+          final profilRow = await client
+              .from('profiles')
+              .select('xp, points, streak')
+              .eq('id', userId)
+              .maybeSingle();
+          if (profilRow != null) {
+            final curXp = (profilRow['xp'] as num?)?.toInt() ?? 0;
+            final curPoints = (profilRow['points'] as num?)?.toInt() ?? 0;
+            final curStreak = (profilRow['streak'] as num?)?.toInt() ?? 0;
+            if (!alreadyPassed) {
+              xpEarned = xpReward > 0 ? xpReward : 10;
+              pointsEarned = (xpEarned / 2).round().clamp(5, 9999);
+              if (skor == 100) pointsEarned += 5;
+            }
+            newStreak = curStreak > 0 ? curStreak : 1;
+            final updated = await client
+                .from('profiles')
+                .update({
+                  'xp': curXp + xpEarned,
+                  'points': curPoints + pointsEarned,
+                  'streak': newStreak,
+                })
+                .eq('id', userId)
+                .select('id')
+                .maybeSingle();
+            rewardSynced = updated != null;
+          }
+        } catch (e) {
+          // RLS pada `profiles` sengaja mencegah UPDATE langsung tanpa RPC.
+          debugPrint('[Kuis] Reward butuh RPC Supabase: $e');
+        }
+      }
+
+      await ProfilService().profilSaya(force: true);
+      ProfilService.beriTandaBerubah();
+
+      return HasilSimpanKuis(
+        saved: true,
+        xpEarned: xpEarned,
+        pointsEarned: pointsEarned,
+        streak: newStreak,
+        alreadyPassed: alreadyPassed,
+        rewardSynced: rewardSynced,
+      );
     } on PostgrestException catch (e) {
       debugPrint('[Kuis] Gagal menyimpan hasil: ${e.message}');
-      return false;
+      return HasilSimpanKuis(saved: false, errorMessage: e.message);
     } catch (e) {
       debugPrint('[Kuis] Gagal menyimpan hasil: $e');
-      return false;
+      return HasilSimpanKuis(saved: false, errorMessage: '$e');
     }
+  }
+
+  /// Menyimpan hasil kuis pengguna. Mengembalikan `true` bila hasil tersimpan.
+  Future<bool> simpanHasil({required String kuisId, required int skor}) async {
+    final res = await simpanHasilDanReward(kuisId: kuisId, skor: skor);
+    return res.saved;
   }
 }

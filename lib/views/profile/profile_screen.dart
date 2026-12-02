@@ -37,7 +37,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    ProfilService.perubahan.addListener(_saatProfilBerubah);
     _muat();
+  }
+
+  @override
+  void dispose() {
+    ProfilService.perubahan.removeListener(_saatProfilBerubah);
+    super.dispose();
+  }
+
+  void _saatProfilBerubah() {
+    if (mounted) _muat(force: true);
   }
 
   Future<void> _muat({bool force = false}) async {

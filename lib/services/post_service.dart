@@ -424,20 +424,32 @@ class PostService {
               .maybeSingle();
       final namaPelapor = (profil?['full_name'] as String?)?.trim();
       final username = (profil?['username'] as String?)?.trim();
-      await client.from('laporan').insert({
+      final namaTampil = (namaPelapor == null || namaPelapor.isEmpty)
+          ? (username == null || username.isEmpty
+              ? labelNamaNetral
+              : username)
+          : namaPelapor;
+      final payload = <String, dynamic>{
         'tipe': 'post',
-        'pelapor': (namaPelapor == null || namaPelapor.isEmpty)
-            ? (username == null || username.isEmpty
-                ? labelNamaNetral
-                : username)
-            : namaPelapor,
+        'pelapor': namaTampil,
         'terlapor': penulis,
         'alasan': alasan,
         'detail':
             konten.length > 200 ? '${konten.substring(0, 200)}...' : konten,
         'pesan': '',
         'status': 'baru',
-      });
+        if (userId != null) 'pelapor_id': userId,
+      };
+      try {
+        await client.from('laporan').insert(payload);
+      } on PostgrestException catch (e) {
+        if (userId != null && e.message.toLowerCase().contains('pelapor_id')) {
+          payload.remove('pelapor_id');
+          await client.from('laporan').insert(payload);
+        } else {
+          rethrow;
+        }
+      }
     } on PostgrestException catch (e) {
       debugPrint('[Post] Gagal mengirim laporan: ${e.message}');
       throw Exception(
