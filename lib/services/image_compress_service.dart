@@ -11,7 +11,7 @@ import 'package:path_provider/path_provider.dart';
 class ImageCompressService {
   static Future<String> toJxlUnder1Mb(
     String inputPath, {
-    int maxWidth = 1280,
+    int maxWidth = 1920,
   }) async {
     final buffer = await ui.ImmutableBuffer.fromFilePath(inputPath);
     try {
@@ -69,8 +69,8 @@ class ImageCompressService {
   /// Bila gagal, path asli dikembalikan supaya unggahan tetap berjalan.
   static Future<String> toWebP(
     String inputPath, {
-    int maxWidth = 1280,
-    int quality = 70,
+    int maxWidth = 1920,
+    int quality = 88,
   }) async {
     // Plugin ini hanya untuk Android/iOS. Di web, image_picker sudah
     // melakukan resize sehingga file asli dipakai langsung.

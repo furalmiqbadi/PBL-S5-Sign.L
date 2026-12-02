@@ -11,6 +11,7 @@ import '../theme/app_text_styles.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/detail_header.dart';
+import '../widgets/materi_gambar_view.dart';
 import '../widgets/quiz_card.dart';
 import '../widgets/section_header.dart';
 import 'isi_materi_page.dart';
@@ -285,21 +286,10 @@ class _DetailMateriPageState extends State<DetailMateriPage> {
           ],
           if (bab.adaGambar) ...[
             const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.md),
-              child: Image.network(
-                bab.gambarUrl!,
-                height: 180,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  height: 120,
-                  alignment: Alignment.center,
-                  color: AppColors.surfaceMuted,
-                  child: const Icon(Icons.broken_image_rounded,
-                      color: AppColors.textMuted),
-                ),
-              ),
+            MateriGambarView(
+              url: bab.gambarUrl!,
+              height: 220,
+              judulPratinjau: bab.title,
             ),
           ],
           if (bab.adaVideo) ...[
@@ -587,23 +577,9 @@ class _DetailMateriPageState extends State<DetailMateriPage> {
             ),
           if (bagian.adaFoto) ...[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.md),
-              child: Image.network(
-                bagian.fotoUrl!,
-                height: 200,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                cacheWidth:
-                    (300 * MediaQuery.devicePixelRatioOf(context)).round(),
-                errorBuilder: (_, __, ___) => Container(
-                  height: 120,
-                  alignment: Alignment.center,
-                  color: AppColors.surfaceMuted,
-                  child: const Icon(Icons.broken_image_rounded,
-                      color: AppColors.textMuted),
-                ),
-              ),
+            MateriGambarView(
+              url: bagian.fotoUrl!,
+              judulPratinjau: bagian.judul,
             ),
           ],
           if (bagian.adaVideo) ...[

@@ -463,7 +463,16 @@ Future<(String, String)?> _dialogBalasTemplate(
   final teks = alasan.text.trim();
   alasan.dispose();
   if (hasil != true) return null;
-  if (template == 'ditolak' && teks.isEmpty) return null;
+  if (template == 'ditolak' && teks.isEmpty) {
+    if (context.mounted) {
+      toast(
+        context,
+        'Isi alasan penolakan terlebih dahulu.',
+        type: AppSnackType.warning,
+      );
+    }
+    return null;
+  }
   return (template, teks);
 }
 

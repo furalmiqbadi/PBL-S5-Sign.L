@@ -19,6 +19,7 @@ import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/home_header.dart';
 import '../widgets/leaderboard.dart';
+import '../widgets/materi_gambar_view.dart';
 import '../widgets/user_avatar.dart';
 // Sesuaikan path bila katalog_materi_page.dart ada di folder lain.
 import 'katalog_materi_page.dart';
@@ -63,13 +64,19 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    ProfilService.perubahan.addListener(_saatProfilBerubah);
     _muat();
   }
 
   @override
   void dispose() {
+    ProfilService.perubahan.removeListener(_saatProfilBerubah);
     _communityPageController.dispose();
     super.dispose();
+  }
+
+  void _saatProfilBerubah() {
+    if (mounted) _muat(force: true);
   }
 
   Future<void> _muat({bool force = false}) async {
@@ -383,6 +390,25 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(info.judul, style: AppTextStyles.titleLarge),
+          if (gambar != null && gambar.isNotEmpty)
+            Image(
+              image: gambarJaringan(gambar),
+              height: 104,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
+              frameBuilder: (context, child, frame, synchronous) =>
+                  frame == null && !synchronous
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadii.sm),
+                        child: child,
+                      ),
+                    ),
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          Text(bab.title, style: AppTextStyles.titleLarge),
           const SizedBox(height: 4),
           Text(info.keterangan, style: AppTextStyles.bodySmall),
           const SizedBox(height: 10),
@@ -422,12 +448,15 @@ class _HomePageState extends State<HomePage> {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap:
                 widget.onOpenQuiz ??
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        const Scaffold(body: SafeArea(child: KuisPage())),
-                  ),
-                ),
+                () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const Scaffold(body: SafeArea(child: KuisPage())),
+                    ),
+                  );
+                  if (mounted) _muat(force: true);
+                },
           ),
         ],
       ),

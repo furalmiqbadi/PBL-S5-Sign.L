@@ -14,7 +14,7 @@ import '../camera/camera_screen.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
-import '../widgets/gambar_jaringan.dart';
+import '../widgets/materi_gambar_view.dart';
 
 /// Materi utama, submateri, lalu pelajaran dari skema Sign.L.
 class KatalogMateriPage extends StatefulWidget {
@@ -1035,6 +1035,17 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              if (!widget.admin && gambar != null && gambar.isNotEmpty) ...[
+                MateriGambarView(
+                  url: gambar,
+                  judulPratinjau: _judul(widget.row),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (!widget.admin && _videoUrl != null) ...[
+                _VideoPelajaran(url: _videoUrl!),
+                const SizedBox(height: 12),
+              ],
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

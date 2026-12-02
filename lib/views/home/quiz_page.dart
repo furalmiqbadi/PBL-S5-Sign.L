@@ -5,6 +5,7 @@ import '../../services/kuis_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/materi_gambar_view.dart';
 import '../widgets/share_sheet.dart';
 
 /// Layar pengerjaan satu kuis dari tabel `soal`.
@@ -13,15 +14,16 @@ import '../widgets/share_sheet.dart';
 /// pengerjaan disimpan ke `hasil_kuis` sebagai nilai 0-100.
 class QuizPage extends StatefulWidget {
   final KuisInfo kuis;
+  final KuisService? service;
 
-  const QuizPage({super.key, required this.kuis});
+  const QuizPage({super.key, required this.kuis, this.service});
 
   @override
   State<QuizPage> createState() => _QuizPageState();
 }
 
 class _QuizPageState extends State<QuizPage> {
-  final KuisService _service = KuisService();
+  late final KuisService _service = widget.service ?? KuisService();
 
   List<SoalKuis> _soal = const [];
   bool _loading = true;
@@ -46,14 +48,32 @@ class _QuizPageState extends State<QuizPage> {
     });
     try {
       final soal = await _service.fetchSoal(widget.kuis.id);
+      final progres = await _service.muatProgresLokal(widget.kuis.id);
       if (!mounted) return;
+      var startIndex = 0;
+      var startBenar = 0;
+      int? startSelected;
+      var startChecked = false;
+      if (progres != null && soal.isNotEmpty) {
+        startIndex = progres.index.clamp(0, soal.length - 1);
+        startBenar = progres.benar.clamp(0, soal.length);
+        startChecked = progres.checked;
+        final maxOpsi = soal[startIndex].opsi.length - 1;
+        if (progres.selected != null &&
+            progres.selected! >= 0 &&
+            progres.selected! <= maxOpsi) {
+          startSelected = progres.selected;
+        } else {
+          startChecked = false;
+        }
+      }
       setState(() {
         _soal = soal;
         _loading = false;
-        _index = 0;
-        _selected = null;
-        _checked = false;
-        _benar = 0;
+        _index = startIndex;
+        _selected = startSelected;
+        _checked = startChecked;
+        _benar = startBenar;
         _tersimpan = false;
       });
     } catch (e) {
@@ -72,12 +92,23 @@ class _QuizPageState extends State<QuizPage> {
   bool get _jawabanBenar =>
       _selected != null && _current.opsi[_selected!] == _current.jawabanBenar;
 
+  void _simpanProgresSekarang() {
+    _service.simpanProgresLokal(
+      kuisId: widget.kuis.id,
+      index: _index,
+      benar: _benar,
+      selected: _selected,
+      checked: _checked,
+    );
+  }
+
   void _periksa() {
     if (_selected == null || _checked) return;
     setState(() {
       _checked = true;
       if (_jawabanBenar) _benar++;
     });
+    _simpanProgresSekarang();
   }
 
   void _lanjut() {
@@ -90,14 +121,17 @@ class _QuizPageState extends State<QuizPage> {
       _selected = null;
       _checked = false;
     });
+    _simpanProgresSekarang();
   }
 
   void _ulangi() {
+    _service.hapusProgresLokal(widget.kuis.id);
     setState(() {
       _index = 0;
       _selected = null;
       _checked = false;
       _benar = 0;
+      _tersimpan = false;
     });
   }
 
@@ -108,18 +142,47 @@ class _QuizPageState extends State<QuizPage> {
     final skor = _skor;
     final lulus = skor >= 60;
 
+    HasilSimpanKuis? hasilSimpan;
     if (!_tersimpan) {
-      _tersimpan = true;
-      await _service.simpanHasil(kuisId: widget.kuis.id, skor: skor);
+      hasilSimpan = await _service.simpanHasilDanReward(
+        kuisId: widget.kuis.id,
+        skor: skor,
+        xpReward: widget.kuis.xpReward,
+      );
+      _tersimpan = hasilSimpan.saved;
+      if (hasilSimpan.saved) {
+        await _service.hapusProgresLokal(widget.kuis.id);
+      }
     }
     if (!mounted) return;
+
+    final saved = hasilSimpan?.saved ?? _tersimpan;
+    final xpTampil = (hasilSimpan != null && hasilSimpan.rewardSynced)
+        ? '+${hasilSimpan.xpEarned}'
+        : (lulus ? '+${widget.kuis.xpReward}' : '+0');
+    final diamondTampil = (hasilSimpan != null && hasilSimpan.rewardSynced)
+        ? '+${hasilSimpan.pointsEarned}'
+        : null;
+    final streakTampil = hasilSimpan?.streak;
+
+    var pesanDialog = lulus
+        ? 'Hebat! Kamu sudah menguasai materi ini.'
+        : 'Minimal 60 untuk lulus. Pelajari lagi materinya lalu coba kembali.';
+    if (!saved) {
+      pesanDialog =
+          'Hasil belum tersimpan ke server (${hasilSimpan?.errorMessage ?? 'cek koneksi'}).';
+    } else if (lulus && hasilSimpan != null && !hasilSimpan.rewardSynced) {
+      pesanDialog =
+          'Skor tersimpan! Jalankan migrasi reward di Supabase untuk menyinkronkan XP, Diamond, & Streak.';
+    } else if (lulus && (hasilSimpan?.alreadyPassed ?? false)) {
+      pesanDialog =
+          'Kuis sudah pernah lulus sebelumnya — skor tercatat dan streak harian tetap terjaga!';
+    }
 
     final ulangi = await showAppDialog(
       context,
       title: lulus ? 'Lulus!' : 'Belum Lulus',
-      message: lulus
-          ? 'Hebat! Kamu sudah menguasai materi ini.'
-          : 'Minimal 60 untuk lulus. Pelajari lagi materinya lalu coba kembali.',
+      message: pesanDialog,
       icon: lulus ? Icons.emoji_events_rounded : Icons.sentiment_dissatisfied,
       iconColor: lulus ? AppColors.primary : AppColors.textSecondary,
       centerHeader: true,
@@ -146,13 +209,36 @@ class _QuizPageState extends State<QuizPage> {
               ),
               const SizedBox(width: 8),
               _statBox(
-                Icons.star_rounded,
+                Icons.bolt_rounded,
                 'XP',
-                '+${widget.kuis.xpReward}',
+                xpTampil,
                 AppColors.tertiary,
               ),
             ],
           ),
+          if (diamondTampil != null || streakTampil != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (diamondTampil != null)
+                  _statBox(
+                    Icons.diamond_rounded,
+                    'DIAMOND',
+                    diamondTampil,
+                    AppColors.primary,
+                  ),
+                if (diamondTampil != null && streakTampil != null)
+                  const SizedBox(width: 8),
+                if (streakTampil != null)
+                  _statBox(
+                    Icons.local_fire_department_rounded,
+                    'STREAK',
+                    '$streakTampil hari',
+                    AppColors.secondary,
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -409,35 +495,11 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   Widget _buildGambarPertanyaan(String url) {
-    return ClipRRect(
+    return MateriGambarView(
+      url: url,
+      height: 220,
       borderRadius: BorderRadius.circular(AppRadii.lg),
-      child: AspectRatio(
-        aspectRatio: 16 / 10,
-        child: Image.network(
-          url,
-          fit: BoxFit.cover,
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return Container(
-              color: AppColors.surfaceTonal,
-              alignment: Alignment.center,
-              child: const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            );
-          },
-          errorBuilder: (context, error, stack) => Container(
-            color: AppColors.surfaceTonal,
-            alignment: Alignment.center,
-            child: const Icon(
-              Icons.image_not_supported_outlined,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ),
+      judulPratinjau: widget.kuis.judul,
     );
   }
 
@@ -487,7 +549,12 @@ class _QuizPageState extends State<QuizPage> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: AppCard(
-            onTap: _checked ? null : () => setState(() => _selected = i),
+            onTap: _checked
+                ? null
+                : () {
+                    setState(() => _selected = i);
+                    _simpanProgresSekarang();
+                  },
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             borderRadius: AppRadii.md,
             borderColor: accent ?? AppColors.border,
@@ -546,33 +613,38 @@ class _QuizPageState extends State<QuizPage> {
   }
 
   Widget _buildGambarOpsi(String url, Color? accent) {
-    return Container(
-      width: 64,
-      height: 64,
-      decoration: BoxDecoration(
-        color: AppColors.surfaceTonal,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        border: accent != null
-            ? Border.all(color: accent, width: 2)
-            : Border.all(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Image.network(
-        url,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, progress) => progress == null
-            ? child
-            : const Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+    final provider = gambarJaringan(url);
+    return GestureDetector(
+      onTap: () => bukaPratinjauFotoPenuh(context, provider),
+      child: Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: AppColors.surfaceTonal,
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          border: accent != null
+              ? Border.all(color: accent, width: 2)
+              : Border.all(color: AppColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Image(
+          image: provider,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          loadingBuilder: (context, child, progress) => progress == null
+              ? child
+              : const Center(
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 ),
-              ),
-        errorBuilder: (context, error, stack) => const Icon(
-          Icons.image_not_supported_outlined,
-          size: 20,
-          color: AppColors.textSecondary,
+          errorBuilder: (context, error, stack) => const Icon(
+            Icons.image_not_supported_outlined,
+            size: 20,
+            color: AppColors.textSecondary,
+          ),
         ),
       ),
     );
