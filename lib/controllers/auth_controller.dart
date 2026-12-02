@@ -136,6 +136,19 @@ class AuthController extends ChangeNotifier {
     return await _run(() => _authService.sendResetLink(email));
   }
 
+  Future<bool> sendResetCode(String email) async {
+    return await _run(() => _authService.sendResetCode(email));
+  }
+
+  Future<bool> verifyResetCode({
+    required String email,
+    required String code,
+  }) async {
+    return await _run(
+      () => _authService.verifyResetCode(email: email, code: code),
+    );
+  }
+
   Future<bool> resetPassword(
       {required String password, required String confirmation}) async {
     return await _run(() => _authService.resetPassword(

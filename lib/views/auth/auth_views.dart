@@ -610,6 +610,80 @@ class _ForgotPageState extends State<ForgotPage> {
     );
   }
 
+  /// Jalur cadangan: kirim kode 6 digit ke email, verifikasi, lalu ganti sandi.
+  Future<void> _pakaiKode() async {
+    final c = context.read<AuthController>();
+    final emailText = email.text.trim();
+    if (emailText.isEmpty ||
+        !RegExp(r'^[\w.+-]+@[\w-]+\.[\w.-]+$').hasMatch(emailText)) {
+      showAppSnackBar(
+        context,
+        'Isi email terdaftar yang valid dulu.',
+        type: AppSnackType.warning,
+      );
+      return;
+    }
+    final terkirim = await c.sendResetCode(emailText);
+    if (!mounted) return;
+    if (!terkirim) {
+      showAppSnackBar(
+        context,
+        c.errorMessage ?? 'Gagal mengirim kode.',
+        type: AppSnackType.error,
+      );
+      return;
+    }
+
+    final kode = TextEditingController();
+    final lanjut = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Masukkan kode'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Kode 6 digit dikirim ke $emailText.'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: kode,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: const InputDecoration(labelText: 'Kode dari email'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Verifikasi'),
+          ),
+        ],
+      ),
+    );
+    final teks = kode.text.trim();
+    kode.dispose();
+    if (lanjut != true || !mounted) return;
+
+    final valid = await c.verifyResetCode(email: emailText, code: teks);
+    if (!mounted) return;
+    if (!valid) {
+      showAppSnackBar(
+        context,
+        c.errorMessage ?? 'Kode salah atau kedaluwarsa.',
+        type: AppSnackType.error,
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ResetPage()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
@@ -634,6 +708,11 @@ class _ForgotPageState extends State<ForgotPage> {
               text: c.isLoading ? 'Mengirim...' : 'Kirim tautan reset',
               onTap: c.isLoading ? null : submit,
             ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _pakaiKode,
+            child: const Text('Atau kirim kode 6 digit ke email'),
           ),
           const SizedBox(height: 16),
           Container(

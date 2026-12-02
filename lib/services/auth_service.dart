@@ -298,6 +298,52 @@ class AuthService {
     }
   }
 
+  /// Kirim kode OTP ke email (jalur cadangan tanpa tautan).
+  ///
+  /// Template email Supabase harus memuat `{{ .Token }}` agar kode terlihat.
+  Future<void> sendResetCode(String email) async {
+    final client = _safeClient;
+    if (client == null) {
+      throw Exception('Supabase belum terhubung. Coba lagi nanti.');
+    }
+    try {
+      await client.auth.signInWithOtp(
+        email: email.trim(),
+        shouldCreateUser: false,
+        emailRedirectTo: kIsWeb ? webRedirectUrl : resetRedirect,
+      );
+    } on AuthException catch (e) {
+      throw Exception(friendlyMessage(e.message));
+    } catch (e) {
+      throw Exception('Gagal mengirim kode: $e');
+    }
+  }
+
+  /// Verifikasi kode OTP lalu buka sesi agar kata sandi bisa diganti.
+  Future<void> verifyResetCode({
+    required String email,
+    required String code,
+  }) async {
+    final client = _safeClient;
+    if (client == null) {
+      throw Exception('Supabase belum terhubung. Coba lagi nanti.');
+    }
+    if (code.trim().length < 6) {
+      throw Exception('Kode terdiri dari 6 digit.');
+    }
+    try {
+      await client.auth.verifyOTP(
+        type: OtpType.email,
+        email: email.trim(),
+        token: code.trim(),
+      );
+    } on AuthException catch (e) {
+      throw Exception(friendlyMessage(e.message));
+    } catch (e) {
+      throw Exception('Kode tidak valid atau kedaluwarsa.');
+    }
+  }
+
   /// Perbarui kata sandi baru.
   Future<void> resetPassword({
     required String password,
