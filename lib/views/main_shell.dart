@@ -15,6 +15,7 @@ import 'home/materi_page.dart';
 import 'komunitas/komunitas_page.dart';
 import 'profile/profile_screen.dart';
 import 'setting/setting_screen.dart';
+import 'toko/toko_page.dart';
 import 'widgets/app_bottom_nav_bar.dart';
 import 'widgets/app_background.dart';
 import 'widgets/komunitas_header.dart';
@@ -120,6 +121,11 @@ class _MainShellState extends State<MainShell> {
         .push(MaterialPageRoute(builder: (_) => const SettingScreen()));
   }
 
+  void _openToko(BuildContext context) {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const TokoPage()));
+  }
+
   List<Widget> _buildPages(BuildContext context) {
     return [
       HomePage(
@@ -153,6 +159,7 @@ class _MainShellState extends State<MainShell> {
           builder: (context, teman, _) => ProfilHeader(
             permintaanTeman: teman.jumlahPermintaan,
             onTeman: () => _openTeman(context),
+            onToko: () => _openToko(context),
             onSettings: () => _openSettings(context),
           ),
         ),

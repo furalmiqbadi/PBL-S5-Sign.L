@@ -8,7 +8,10 @@ class BabCard extends StatelessWidget {
   final Bab bab;
   final VoidCallback? onTap;
 
-  const BabCard({super.key, required this.bab, this.onTap});
+  /// Materi yang jadi target berikutnya diberi penekanan visual.
+  final bool sorot;
+
+  const BabCard({super.key, required this.bab, this.onTap, this.sorot = false});
 
   @override
   Widget build(BuildContext context) {
@@ -20,8 +23,9 @@ class BabCard extends StatelessWidget {
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(18),
-      borderColor: bab.isInProgress
-          ? AppColors.primary.withValues(alpha: 0.28)
+      color: sorot || bab.isInProgress ? AppColors.pinkSofter : null,
+      borderColor: sorot || bab.isInProgress
+          ? AppColors.primary.withValues(alpha: 0.45)
           : AppColors.border,
       child: Column(
         children: [

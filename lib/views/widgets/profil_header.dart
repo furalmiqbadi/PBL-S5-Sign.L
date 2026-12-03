@@ -6,6 +6,7 @@ import 'section_header.dart';
 class ProfilHeader extends StatelessWidget {
   final VoidCallback? onSettings;
   final VoidCallback? onTeman;
+  final VoidCallback? onToko;
 
   /// Jumlah permintaan teman yang belum dijawab; badge disembunyikan bila 0.
   final int permintaanTeman;
@@ -14,6 +15,7 @@ class ProfilHeader extends StatelessWidget {
     super.key,
     this.onSettings,
     this.onTeman,
+    this.onToko,
     this.permintaanTeman = 0,
   });
 
@@ -22,6 +24,12 @@ class ProfilHeader extends StatelessWidget {
     return SectionHeader(
       title: 'Profil',
       actions: [
+        HeaderIconButton(
+          icon: Icons.storefront_outlined,
+          semanticLabel: 'Toko',
+          onTap: onToko,
+        ),
+        const SizedBox(width: 8),
         HeaderIconButton(
           icon: Icons.people_alt_outlined,
           semanticLabel: 'Teman',

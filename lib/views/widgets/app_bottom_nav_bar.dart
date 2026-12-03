@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../models/nama_tampil.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import 'liquid_glass.dart';
 import 'user_avatar.dart';
 
 /// Satu tujuan di navigasi bawah Sign.L.
@@ -83,30 +84,33 @@ class AppBottomNavBar extends StatelessWidget {
       items[2],
       items[3],
     ];
-    // Navbar melayang tanpa panel dan tanpa gradasi: ikon langsung di atas
-    // konten, sesuai permintaan.
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, _gap, 16, _gap),
-        child: Material(
-          color: Colors.transparent,
-          child: SizedBox(
-            height: _height,
-            child: Row(
-              children: [
-                for (final (index, item) in destinations.indexed)
-                  Expanded(
-                    child: _destination(
-                      item,
-                      active: selectedIndex == index,
-                      center: index == centerIndex,
-                      onTap: index == centerIndex
-                          ? onCenterTap
-                          : () => onSelect(index),
+        child: LiquidGlass(
+          tint: AppColors.surface,
+          tintOpacity: 0.86,
+          borderColor: AppColors.border,
+          child: Material(
+            color: Colors.transparent,
+            child: SizedBox(
+              height: _height,
+              child: Row(
+                children: [
+                  for (final (index, item) in destinations.indexed)
+                    Expanded(
+                      child: _destination(
+                        item,
+                        active: selectedIndex == index,
+                        center: index == centerIndex,
+                        onTap: index == centerIndex
+                            ? onCenterTap
+                            : () => onSelect(index),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -157,8 +161,9 @@ class AppBottomNavBar extends StatelessWidget {
                 height: center ? 44 : 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: !center && active ? AppColors.pinkSoft : null,
-                  gradient: center ? AppColors.brandGradient : null,
+                  color: center
+                      ? AppColors.primary
+                      : (active ? AppColors.pinkSoft : null),
                   borderRadius: BorderRadius.circular(center ? 22 : 999),
                 ),
                 child: icon,

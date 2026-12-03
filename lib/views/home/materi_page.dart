@@ -103,6 +103,7 @@ class _MateriPageState extends State<MateriPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: BabCard(
                         bab: bab,
+                        sorot: bab.id == _controller.currentBab?.id,
                         onTap: () => _bukaDetail(bab),
                       ),
                     ),

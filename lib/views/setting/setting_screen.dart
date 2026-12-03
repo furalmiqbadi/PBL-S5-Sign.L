@@ -10,6 +10,7 @@ import '../auth/auth_views.dart';
 import '../edit/edit_profile_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../toko/toko_page.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/user_avatar.dart';
 
@@ -279,6 +280,18 @@ class _SettingScreenState extends State<SettingScreen> {
       _Section(
         title: 'AKUN',
         rows: [
+          _Row(
+            child: _NavTile(
+              icon: Icons.storefront_outlined,
+              iconColor: AppColors.textPrimary,
+              iconBg: AppColors.fieldFill,
+              title: 'Toko & Poin',
+              subtitle: 'Bekukan streak, pulihkan streak, buka materi',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const TokoPage()),
+              ),
+            ),
+          ),
           _Row(
             child: _NavTile(
               icon: Icons.language_rounded,
