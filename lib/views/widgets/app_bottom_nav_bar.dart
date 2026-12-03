@@ -83,44 +83,30 @@ class AppBottomNavBar extends StatelessWidget {
       items[2],
       items[3],
     ];
-    // Tanpa panel: hanya gradasi tipis dari transparan ke warna latar supaya
-    // konten yang lewat di belakang ikon tetap terbaca.
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            AppColors.background.withValues(alpha: 0),
-            AppColors.background.withValues(alpha: 0.86),
-            AppColors.background,
-          ],
-          stops: const [0, 0.32, 0.62],
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, _gap, 16, _gap),
-          child: Material(
-            color: Colors.transparent,
-            child: SizedBox(
-              height: _height,
-              child: Row(
-                children: [
-                  for (final (index, item) in destinations.indexed)
-                    Expanded(
-                      child: _destination(
-                        item,
-                        active: selectedIndex == index,
-                        center: index == centerIndex,
-                        onTap: index == centerIndex
-                            ? onCenterTap
-                            : () => onSelect(index),
-                      ),
+    // Navbar melayang tanpa panel dan tanpa gradasi: ikon langsung di atas
+    // konten, sesuai permintaan.
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, _gap, 16, _gap),
+        child: Material(
+          color: Colors.transparent,
+          child: SizedBox(
+            height: _height,
+            child: Row(
+              children: [
+                for (final (index, item) in destinations.indexed)
+                  Expanded(
+                    child: _destination(
+                      item,
+                      active: selectedIndex == index,
+                      center: index == centerIndex,
+                      onTap: index == centerIndex
+                          ? onCenterTap
+                          : () => onSelect(index),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),

@@ -79,19 +79,21 @@ class BabCard extends StatelessWidget {
                             size: 14, color: AppColors.textSecondary),
                         const SizedBox(width: 4),
                         Text(
-                          '${bab.totalMateri} ${bab.metaUnit}',
+                          '${bab.babTotal} Bab',
                           style: AppTextStyles.labelXSmall
                               .copyWith(color: AppColors.textSecondary),
                         ),
-                        const SizedBox(width: 16),
-                        const Icon(Icons.access_time,
-                            size: 14, color: AppColors.textSecondary),
-                        const SizedBox(width: 4),
-                        Text(
-                          bab.progressText,
-                          style: AppTextStyles.labelXSmall
-                              .copyWith(color: AppColors.textSecondary),
-                        ),
+                        if (bab.kuisTotal > 0) ...[
+                          const SizedBox(width: 16),
+                          const Icon(Icons.assignment_outlined,
+                              size: 14, color: AppColors.textSecondary),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${bab.kuisTotal} Kuis',
+                            style: AppTextStyles.labelXSmall
+                                .copyWith(color: AppColors.textSecondary),
+                          ),
+                        ],
                       ],
                     ),
                   ],

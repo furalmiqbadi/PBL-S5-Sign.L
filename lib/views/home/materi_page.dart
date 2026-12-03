@@ -7,7 +7,6 @@ import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/bab_card.dart';
-import '../widgets/current_progress_card.dart';
 import '../widgets/filter_chips.dart';
 import '../widgets/target_card.dart';
 import 'katalog_materi_page.dart';
@@ -56,12 +55,6 @@ class _MateriPageState extends State<MateriPage> {
         }
 
         final babList = _controller.filteredBabList;
-        final currentBab = _controller.currentBab;
-        // Materi yang sedang berjalan sudah tampil di kartu fokus, jadi tidak
-        // diulang lagi di daftar bawah.
-        final sisaBab = babList
-            .where((b) => currentBab == null || b.id != currentBab.id)
-            .toList();
 
         return RefreshIndicator(
           onRefresh: () => _controller.load(force: true),
@@ -94,26 +87,18 @@ class _MateriPageState extends State<MateriPage> {
                   onRetry: () => _controller.load(force: true),
                 )
               else ...[
-                if (currentBab != null) ...[
-                  CurrentProgressCard(
-                    bab: currentBab,
-                    onTap: () => _bukaDetail(currentBab),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-                if (sisaBab.isEmpty)
-                  if (currentBab == null)
-                    _buildPesan(
-                      icon: Icons.filter_alt_off_rounded,
-                      title: 'Tidak ada bab',
-                      message: 'Belum ada bab yang cocok dengan filter ini.',
-                      onRetry: () => _controller.setFilter(FilterType.all),
-                      retryLabel: 'Tampilkan semua',
-                    )
-                  else
-                    const SizedBox.shrink()
+                // Semua materi memakai kartu yang sama; materi yang sedang
+                // berjalan dibedakan oleh badge persen dan progress bar.
+                if (babList.isEmpty)
+                  _buildPesan(
+                    icon: Icons.filter_alt_off_rounded,
+                    title: 'Tidak ada bab',
+                    message: 'Belum ada bab yang cocok dengan filter ini.',
+                    onRetry: () => _controller.setFilter(FilterType.all),
+                    retryLabel: 'Tampilkan semua',
+                  )
                 else
-                  ...sisaBab.map(
+                  ...babList.map(
                     (bab) => Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: BabCard(
