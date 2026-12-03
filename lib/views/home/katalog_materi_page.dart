@@ -111,28 +111,32 @@ class _SubmateriState extends State<_Submateri> {
   Widget build(BuildContext context) => !widget.admin
       ? _DaftarBab(materiId: widget.materiId)
       : _DaftarMateri(
-    rows: _rows,
-    onRetry: _muatUlang,
-    empty: 'Belum ada submateri.',
-    tambah: widget.admin ? 'Tambah submateri' : null,
-    onTambah: () => _tambahKelompok(context, 'bab_materi', 'Tambah submateri', {
-      'materi_id': widget.materiId,
-    }, _muatUlang),
-    tile: (row) => _MateriTile(
-      title: _judul(row),
-      subtitle: row['deskripsi'] as String?,
-      icon: Icons.folder_outlined,
-      onTap: () => _buka(
-        context,
-        _judul(row),
-        _Pelajaran(
-          materiId: widget.materiId,
-          babId: row['id'],
-          admin: widget.admin,
-        ),
-      ),
-    ),
-  );
+          rows: _rows,
+          onRetry: _muatUlang,
+          empty: 'Belum ada submateri.',
+          tambah: widget.admin ? 'Tambah submateri' : null,
+          onTambah: () => _tambahKelompok(
+            context,
+            'bab_materi',
+            'Tambah submateri',
+            {'materi_id': widget.materiId},
+            _muatUlang,
+          ),
+          tile: (row) => _MateriTile(
+            title: _judul(row),
+            subtitle: row['deskripsi'] as String?,
+            icon: Icons.folder_outlined,
+            onTap: () => _buka(
+              context,
+              _judul(row),
+              _Pelajaran(
+                materiId: widget.materiId,
+                babId: row['id'],
+                admin: widget.admin,
+              ),
+            ),
+          ),
+        );
 }
 
 /// Pengguna: daftar bab bernomor dengan sistem progres dan penguncian berurutan.
@@ -146,17 +150,11 @@ class _DaftarBab extends StatefulWidget {
 }
 
 class _DaftarBabState extends State<_DaftarBab> {
-  late Future<({
-    PostgrestList babs,
-    PostgrestList isi,
-    Set<String> selesai,
-  })> _data = _muat();
+  late Future<({PostgrestList babs, PostgrestList isi, Set<String> selesai})>
+  _data = _muat();
 
-  Future<({
-    PostgrestList babs,
-    PostgrestList isi,
-    Set<String> selesai,
-  })> _muat() async {
+  Future<({PostgrestList babs, PostgrestList isi, Set<String> selesai})>
+  _muat() async {
     final client = Supabase.instance.client;
 
     final babs = await client
@@ -345,10 +343,7 @@ class _BabTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           onTap: terbuka ? onTap : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 16,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             child: Row(
               children: [
                 CircleAvatar(
@@ -357,10 +352,7 @@ class _BabTile extends StatelessWidget {
                       ? scheme.primaryContainer
                       : scheme.surfaceContainerHighest,
                   child: selesai
-                      ? Icon(
-                          Icons.check,
-                          color: scheme.primary,
-                        )
+                      ? Icon(Icons.check, color: scheme.primary)
                       : Text(
                           '$nomor',
                           style: TextStyle(
@@ -386,8 +378,8 @@ class _BabTile extends StatelessWidget {
                         selesai
                             ? 'Selesai dipelajari'
                             : terbuka
-                                ? '$jumlah gestur'
-                                : 'Terkunci',
+                            ? '$jumlah gestur'
+                            : 'Terkunci',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -401,8 +393,8 @@ class _BabTile extends StatelessWidget {
                   selesai
                       ? Icons.check_circle_outline
                       : terbuka
-                          ? Icons.chevron_right
-                          : Icons.lock_outline,
+                      ? Icons.chevron_right
+                      : Icons.lock_outline,
                   color: scheme.outline,
                 ),
               ],
@@ -641,9 +633,7 @@ class _PemutarLatihanState extends State<_PemutarLatihan> {
     });
     showAppSnackBar(
       context,
-      babTersimpan
-          ? 'Latihan selesai. Progres tersimpan.'
-          : 'Latihan selesai, tapi bab berikutnya gagal dibuka. Cek izin tabel progres_bab.',
+      babTersimpan ? 'Latihan selesai. Progres tersimpan.' : 'Latihan selesai, tapi bab berikutnya gagal dibuka. Cek izin tabel progres_bab.',
       type: babTersimpan ? AppSnackType.success : AppSnackType.error,
     );
     Navigator.of(context).pop(true);
@@ -926,8 +916,7 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
           if (error.code == '42703' || error.code == 'PGRST204') {
             if (mounted) {
               setState(
-                () => _error =
-                    'Database perlu diperbarui sebelum kelas ML atau video bisa disimpan.',
+                () => _error = 'Database perlu diperbarui sebelum kelas ML atau video bisa disimpan.',
               );
             }
             return;
@@ -1027,8 +1016,11 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
 
   @override
   Widget build(BuildContext context) {
+    final gambar = _fotoUrl;
     return Scaffold(
-      appBar: AppBar(title: Text(_baru ? 'Tambah pelajaran' : 'Edit pelajaran')),
+      appBar: AppBar(
+        title: Text(_baru ? 'Tambah pelajaran' : 'Edit pelajaran'),
+      ),
       body: SafeArea(
         child: Form(
           key: _form,

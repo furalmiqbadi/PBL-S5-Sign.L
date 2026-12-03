@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/notification_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import 'app_ui.dart';
 import 'time_labels.dart';
 import 'user_avatar.dart';
 
@@ -53,104 +52,86 @@ class NotificationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isRead = notification.isRead;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isRead ? AppColors.surface : AppColors.pinkSofter,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(
-          color: isRead
-              ? AppColors.border
-              : AppColors.primary.withValues(alpha: 0.25),
-        ),
-        boxShadow: AppShadows.card,
-      ),
+    return Semantics(
+      button: true,
+      label: '${notification.title}. ${notification.body}',
       child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(24),
+        color: isRead ? Colors.transparent : AppColors.pinkSofter,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 76),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: isRead ? Colors.transparent : AppColors.primary,
+                  width: 3,
+                ),
+                bottom: BorderSide(
+                  color: AppColors.border.withValues(alpha: 0.6),
+                  width: 1,
+                ),
+              ),
+            ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _buildLeading(),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Row(
                         children: [
-                          Flexible(child: _buildCategoryTag()),
-                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              notificationTime(notification.time),
-                              textAlign: TextAlign.right,
+                              notification.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.labelSmall,
+                              style: AppTextStyles.titleSmall.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            notificationTime(notification.time),
+                            maxLines: 1,
+                            style: AppTextStyles.labelSmall.copyWith(
+                              color: AppColors.textMuted,
                             ),
                           ),
                           if (!isRead) ...[
                             const SizedBox(width: 6),
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                color: AppColors.primary,
-                                shape: BoxShape.circle,
-                              ),
+                            const Icon(
+                              Icons.circle,
+                              size: 7,
+                              color: AppColors.primary,
                             ),
                           ],
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        notification.title,
-                        style: AppTextStyles.titleSmall,
-                      ),
                       const SizedBox(height: 4),
                       Text(
                         notification.body,
-                        style: AppTextStyles.bodySmall.copyWith(height: 1.4),
-                      ),
-                      if (notification.hasAction) ...[
-                        const SizedBox(height: 4),
-                        InkWell(
-                          onTap: onAction,
-                          borderRadius: BorderRadius.circular(8),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: 1,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    notification.actionLabel!,
-                                    style: AppTextStyles.labelLarge.copyWith(
-                                      color: AppColors.primary,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 16,
-                                    color: AppColors.primary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                          height: 1.35,
                         ),
-                      ],
+                      ),
                     ],
                   ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.textMuted,
                 ),
               ],
             ),
@@ -177,23 +158,6 @@ class NotificationTile extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: Icon(_categoryIcon, color: _categoryColor, size: 22),
-    );
-  }
-
-  Widget _buildCategoryTag() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: _categoryColor.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        notification.category.label,
-        style: AppTextStyles.labelSmall.copyWith(
-          color: _categoryColor,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
     );
   }
 }

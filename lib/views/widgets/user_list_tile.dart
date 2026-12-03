@@ -62,14 +62,18 @@ class TemanPillButton extends StatelessWidget {
         onPressed: onPressed,
         style: style.copyWith(
           backgroundColor: const WidgetStatePropertyAll(AppColors.primary),
-          foregroundColor:
-              const WidgetStatePropertyAll(AppColors.textOnPrimary),
+          foregroundColor: const WidgetStatePropertyAll(
+            AppColors.textOnPrimary,
+          ),
         ),
         child: Text(label),
       );
     }
     return OutlinedButton(
-        onPressed: onPressed, style: style, child: Text(label));
+      onPressed: onPressed,
+      style: style,
+      child: Text(label),
+    );
   }
 }
 
@@ -110,31 +114,34 @@ class UserListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.md),
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        leading: UserAvatar(
+          imageUrl: avatarUrl,
+          name: nama,
+          showOnlineBadge: isOnline,
+          size: 46,
+        ),
+        title: Text(
+          nama,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.titleSmall,
+        ),
+        subtitle: Text(
+          _subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.labelSmall,
+        ),
+        trailing: trailing,
+        onTap: onTap,
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      leading: UserAvatar(
-        imageUrl: avatarUrl,
-        name: nama,
-        showOnlineBadge: isOnline,
-        size: 46,
-      ),
-      title: Text(
-        nama,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppTextStyles.titleSmall,
-      ),
-      subtitle: Text(
-        _subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppTextStyles.labelSmall,
-      ),
-      trailing: trailing,
-      onTap: onTap,
     );
   }
 }
@@ -179,35 +186,35 @@ class TemanStatusAksi extends StatelessWidget {
 
     return switch (status) {
       StatusTeman.tidakAda || StatusTeman.ditolak => TemanPillButton(
-          label: 'Tambah',
-          onPressed: onTambah,
-          terisi: true,
-        ),
+        label: 'Tambah',
+        onPressed: onTambah,
+        terisi: true,
+      ),
       StatusTeman.menungguMereka => TemanPillButton(
-          label: 'Menunggu',
-          onPressed: onBatalkan,
-        ),
+        label: 'Menunggu',
+        onPressed: onBatalkan,
+      ),
       StatusTeman.menungguKita => TemanPillButton(
-          label: 'Terima',
-          onPressed: onIkutiBalik,
-          terisi: true,
-        ),
+        label: 'Terima',
+        onPressed: onIkutiBalik,
+        terisi: true,
+      ),
       StatusTeman.berteman => Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: IconButton(
-            onPressed: onBuka,
-            tooltip: 'Kirim pesan',
-            icon: const Icon(
-              Icons.chat_bubble_outline_rounded,
-              size: 20,
-              color: AppColors.primary,
-            ),
+        padding: const EdgeInsets.only(right: 4),
+        child: IconButton(
+          onPressed: onBuka,
+          tooltip: 'Kirim pesan',
+          icon: const Icon(
+            Icons.chat_bubble_outline_rounded,
+            size: 20,
+            color: AppColors.primary,
           ),
         ),
+      ),
       StatusTeman.diblokir => const TemanPillButton(
-          label: 'Diblokir',
-          onPressed: null,
-        ),
+        label: 'Diblokir',
+        onPressed: null,
+      ),
     };
   }
 }

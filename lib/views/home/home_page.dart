@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../controllers/chat_controller.dart';
 import '../../controllers/notification_controller.dart';
 import '../../models/bab_model.dart';
 import '../../models/nama_tampil.dart';
@@ -19,7 +20,6 @@ import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/home_header.dart';
 import '../widgets/leaderboard.dart';
-import '../widgets/materi_gambar_view.dart';
 import '../widgets/user_avatar.dart';
 // Sesuaikan path bila katalog_materi_page.dart ada di folder lain.
 import 'katalog_materi_page.dart';
@@ -282,6 +282,7 @@ class _HomePageState extends State<HomePage> {
       // padding horizontal agar logo rata dengan kartu di bawahnya.
       padding: EdgeInsets.zero,
       notificationCount: context.watch<NotificationController>().unreadCount,
+      messageCount: context.watch<ChatController>().totalUnreadMessages,
       avatarUrl: _avatar,
       userName: _nama,
       onNotifications: _openNotifications,
@@ -390,25 +391,6 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(info.judul, style: AppTextStyles.titleLarge),
-          if (gambar != null && gambar.isNotEmpty)
-            Image(
-              image: gambarJaringan(gambar),
-              height: 104,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-              frameBuilder: (context, child, frame, synchronous) =>
-                  frame == null && !synchronous
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadii.sm),
-                        child: child,
-                      ),
-                    ),
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ),
-          Text(bab.title, style: AppTextStyles.titleLarge),
           const SizedBox(height: 4),
           Text(info.keterangan, style: AppTextStyles.bodySmall),
           const SizedBox(height: 10),

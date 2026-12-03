@@ -4,13 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/chat_model.dart';
-import '../models/nama_tampil.dart';
 
-/// Service Chat nyata: percakapan di tabel `conversations` dan pesan di
-/// `chat_messages`, dengan profil lawan bicara dari `profiles`.
-///
-/// Ruang laporan bersifat hanya-baca bagi pelapor (`is_read_only = true`),
-/// sehingga kolom input dikunci dan hanya admin yang bisa membalas.
+/// Service chat yang memakai skema kanonik Supabase: `chat_rooms`,
+/// `chat_room_members`, `chat_messages`, dan RPC `get_chat_rooms`,
+/// `get_chat_contacts` serta read receipt.
 class ChatService {
   final SupabaseClient? _customClient;
 
@@ -37,59 +34,47 @@ class ChatService {
 
   String? get _myId => _safeClient?.auth.currentUser?.id;
 
-  /// Mengambil daftar ruang percakapan pengguna (termasuk ruang laporan).
+  bool get _punyaSesi => _myId != null;
+
+  String _teks(Object? value, String fallback) {
+    final teks = value is String ? value.trim() : '';
+    return teks.isEmpty ? fallback : teks;
+  }
+
+  String? _teksOpsional(Object? value) {
+    final teks = value is String ? value.trim() : '';
+    return teks.isEmpty ? null : teks;
+  }
+
+  DateTime? _waktu(Object? value) {
+    if (value is DateTime) return value.toLocal();
+    if (value is! String || value.isEmpty) return null;
+    return DateTime.tryParse(value)?.toLocal();
+  }
+
+  /// Daftar ruang percakapan pengguna dari RPC `get_chat_rooms`.
   Future<List<ChatRoom>> getChatRooms() async {
     final client = _requireClient();
-    final me = _myId;
-    if (me == null) return const [];
+    if (!_punyaSesi) return const [];
     try {
-      // Nama admin tidak bergantung pada daftar percakapan, jadi dijalankan
-      // paralel agar daftar chat tampil lebih cepat.
-      final adminFuture = _namaAdmin(client);
-      final rows = await client
-          .from('conversations')
-          .select()
-          .or('user_id.eq.$me,admin_id.eq.$me,peer_id.eq.$me')
-          .order('last_message_at', ascending: false);
-
-      final profil = await _fetchProfil(client, _peerIds(rows, me));
-      final adminNama = await adminFuture;
-
-      return rows.map((row) {
-        final userId = row['user_id']?.toString();
-        final adminId = row['admin_id']?.toString();
-        final peerKolom = row['peer_id']?.toString();
-        final akuPelapor = userId == me && peerKolom == null;
-        final peerId = [userId, adminId, peerKolom].firstWhere(
-          (id) => id != null && id != me,
-          orElse: () => null,
-        );
-        final peer = peerId == null ? null : profil[peerId];
-        final namaPeer = namaTampilDari(
-          peer,
-          fallback: akuPelapor ? 'Admin Sign.L' : labelNamaNetral,
-        );
+      final rows = await client.rpc('get_chat_rooms') as List<dynamic>;
+      return rows.map((value) {
+        final row = Map<String, dynamic>.from(value as Map);
         return ChatRoom(
           id: row['id'].toString(),
-          name: _adminDari(peer) ? (adminNama ?? namaPeer) : namaPeer,
-          avatarUrl: peer?['avatar_url'] as String?,
+          name: _teks(row['name'], 'Percakapan'),
+          avatarUrl: row['avatar_url'] as String?,
           lastMessage: (row['last_message'] as String?) ?? '',
-          lastMessageTime:
-              DateTime.tryParse((row['last_message_at'] as String?) ?? '')
-                      ?.toLocal() ??
-                  DateTime.now(),
+          lastMessageTime: _waktu(row['last_message_time']) ?? DateTime.now(),
           unreadCount: (row['unread_count'] as num?)?.toInt() ?? 0,
-          isOnline: false,
-          isReadOnly: (row['is_read_only'] as bool?) ?? false,
-          peerId: peerId,
+          isGroup: row['is_group'] as bool? ?? false,
+          memberCount: (row['member_count'] as num?)?.toInt(),
+          lastSenderName: _teksOpsional(row['last_sender_name']),
         );
       }).toList();
     } on PostgrestException catch (e) {
       debugPrint('[Chat] Gagal memuat percakapan: ${e.message}');
-      throw Exception(
-        'Fitur chat belum siap. Jalankan supabase/patch_signl_backend.sql '
-        'di SQL Editor Supabase.',
-      );
+      throw Exception('Gagal memuat percakapan. Coba lagi.');
     } catch (e) {
       debugPrint('[Chat] Gagal memuat percakapan: $e');
       throw Exception(
@@ -98,84 +83,66 @@ class ChatService {
     }
   }
 
-  /// Daftar kontak untuk memulai percakapan baru. Admin melihat semua pengguna;
-  /// pengguna biasa melihat teman yang sudah berteman ditambah admin (kanal
-  /// bantuan).
+  /// Kontak dari RPC `get_chat_contacts` (profil lain tidak dibaca langsung).
   Future<List<ChatContact>> getContacts() async {
     final client = _requireClient();
-    final me = _myId;
-    if (me == null) return const [];
+    if (!_punyaSesi) return const [];
     try {
-      final admin = await _isAdmin(client, me);
-      if (admin) {
-        final rows = await client
-            .from('profiles')
-            .select('id, full_name, username, role, avatar_url')
-            .neq('id', me)
-            .order('full_name')
-            .limit(50);
-        return rows.map(_kontakDari).toList();
-      }
-
-      final temanIds = await _temanIds(client, me);
-      final rows = <Map<String, dynamic>>[];
-      if (temanIds.isNotEmpty) {
-        final teman = await client
-            .from('profiles')
-            .select('id, full_name, username, role, avatar_url')
-            .inFilter('id', temanIds);
-        rows.addAll(teman);
-      }
-      final adminRows = await client
-          .from('profiles')
-          .select('id, full_name, username, role, avatar_url')
-          .eq('role', 'admin')
-          .neq('id', me)
-          .limit(10);
-      final adaAdmin = rows.any((row) => (row['role'] as String?) == 'admin');
-      if (!adaAdmin) rows.addAll(adminRows);
-
-      final kontak = rows.map(_kontakDari).toList()
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      return kontak;
+      final rows = await client.rpc('get_chat_contacts') as List<dynamic>;
+      return rows.map((value) {
+        final row = Map<String, dynamic>.from(value as Map);
+        final username = _teks(row['username'], '');
+        return ChatContact(
+          id: row['user_id'].toString(),
+          name: _teks(row['full_name'], _teks(username, 'Pengguna')),
+          username: username,
+          avatarUrl: row['avatar_url'] as String?,
+        );
+      }).toList();
     } on PostgrestException catch (e) {
       debugPrint('[Chat] Gagal memuat kontak: ${e.message}');
+      return const [];
+    } catch (e) {
+      debugPrint('[Chat] Gagal memuat kontak: $e');
       return const [];
     }
   }
 
-  /// Riwayat pesan satu ruang percakapan.
+  /// Riwayat pesan satu ruang, dengan status baca dari lawan bicara.
   Future<List<ChatMessage>> getMessages(String roomId) async {
     final client = _requireClient();
     final me = _myId;
+    final readAt = await getRoomReadAt(roomId);
     try {
       final rows = await client
           .from('chat_messages')
-          .select('id, conversation_id, sender_id, isi, dari_admin, created_at')
-          .eq('conversation_id', roomId)
-          .order('created_at');
+          .select('id, room_id, sender_id, body, created_at')
+          .eq('room_id', roomId)
+          .order('created_at', ascending: true);
       return rows.map((row) {
-        final senderId = row['sender_id']?.toString();
+        final senderId = row['sender_id']?.toString() ?? '';
+        final waktu = _waktu(row['created_at']) ?? DateTime.now();
         final adalahAku = senderId == me;
         return ChatMessage(
           id: row['id'].toString(),
-          roomId: roomId,
-          senderId: senderId ?? '',
-          text: (row['isi'] as String?) ?? '',
-          time: DateTime.tryParse((row['created_at'] as String?) ?? '')
-                  ?.toLocal() ??
-              DateTime.now(),
+          roomId: row['room_id']?.toString() ?? roomId,
+          senderId: senderId,
+          text: (row['body'] as String?) ?? '',
+          time: waktu,
           isMe: adalahAku,
-          isRead: adalahAku,
-          isAdmin: (row['dari_admin'] as bool?) ?? false,
+          isRead: adalahAku && readAt != null && !waktu.isAfter(readAt),
         );
       }).toList();
     } on PostgrestException catch (e) {
       debugPrint('[Chat] Gagal memuat pesan: ${e.message}');
       throw Exception('Gagal memuat pesan. Coba lagi.');
+    } catch (e) {
+      debugPrint('[Chat] Gagal memuat pesan: $e');
+      throw Exception('Gagal memuat pesan. Coba lagi.');
     }
   }
 
+  /// Stream pesan baru pada [roomId] via Realtime `chat_messages`.
   Stream<ChatMessage> watchMessages(String roomId) {
     final client = _safeClient;
     final me = _myId;
@@ -195,7 +162,7 @@ class ChatService {
               table: 'chat_messages',
               filter: PostgresChangeFilter(
                 type: PostgresChangeFilterType.eq,
-                column: 'conversation_id',
+                column: 'room_id',
                 value: roomId,
               ),
               callback: (payload) {
@@ -205,16 +172,11 @@ class ChatService {
                 controller.add(
                   ChatMessage(
                     id: row['id']?.toString() ?? '',
-                    roomId: row['conversation_id']?.toString() ?? roomId,
+                    roomId: row['room_id']?.toString() ?? roomId,
                     senderId: senderId,
-                    text: row['isi'] as String? ?? '',
-                    time: DateTime.tryParse(
-                          row['created_at'] as String? ?? '',
-                        )?.toLocal() ??
-                        DateTime.now(),
+                    text: (row['body'] as String?) ?? '',
+                    time: _waktu(row['created_at']) ?? DateTime.now(),
                     isMe: senderId == me,
-                    isRead: senderId == me,
-                    isAdmin: row['dari_admin'] as bool? ?? false,
                   ),
                 );
               },
@@ -229,9 +191,10 @@ class ChatService {
     return controller.stream;
   }
 
+  /// Stream perubahan pada daftar ruang (pesan atau keanggotaan baru).
   Stream<void> watchRoomListChanges() {
     final client = _safeClient;
-    if (client == null || _myId == null) return const Stream.empty();
+    if (client == null || !_punyaSesi) return const Stream.empty();
 
     late StreamController<void> controller;
     RealtimeChannel? channel;
@@ -239,11 +202,20 @@ class ChatService {
       onListen: () {
         channel = client
             .channel(
-                'chat_room_changes:${DateTime.now().millisecondsSinceEpoch}')
+              'chat_room_changes:${DateTime.now().millisecondsSinceEpoch}',
+            )
             .onPostgresChanges(
               event: PostgresChangeEvent.insert,
               schema: 'public',
               table: 'chat_messages',
+              callback: (_) {
+                if (!controller.isClosed) controller.add(null);
+              },
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.insert,
+              schema: 'public',
+              table: 'chat_room_members',
               callback: (_) {
                 if (!controller.isClosed) controller.add(null);
               },
@@ -258,8 +230,7 @@ class ChatService {
     return controller.stream;
   }
 
-  /// Mengirim pesan baru. Ditolak bila ruang hanya-baca dan pengirim bukan
-  /// admin.
+  /// Mengirim pesan ke [roomId]; hanya kolom kanonik yang ditulis.
   Future<ChatMessage> sendMessage({
     required String roomId,
     required String text,
@@ -269,301 +240,211 @@ class ChatService {
     if (me == null) {
       throw Exception('Kamu harus masuk dulu untuk mengirim pesan.');
     }
-    final isi = text.trim();
-    if (isi.isEmpty) throw Exception('Pesan tidak boleh kosong.');
-
-    final jenisPesan = await _infoPercakapan(client, roomId);
-    if (jenisPesan.readOnly && !jenisPesan.admin) {
-      throw Exception(
-        'Percakapan ini hanya-baca. Kamu tidak bisa membalas balasan admin.',
-      );
-    }
+    final teksPesan = text.trim();
+    if (teksPesan.isEmpty) throw Exception('Pesan tidak boleh kosong.');
 
     try {
       final row = await client
           .from('chat_messages')
-          .insert({
-            'conversation_id': roomId,
-            'sender_id': me,
-            'isi': isi,
-            'dari_admin': jenisPesan.admin,
-          })
-          .select('id, created_at')
+          .insert({'room_id': roomId, 'sender_id': me, 'body': teksPesan})
+          .select('id, room_id, sender_id, body, created_at')
           .single();
-
-      // Update preview & unread dijalankan paralel setelah pesan tersimpan.
-      await Future.wait([
-        client.from('conversations').update({
-          'last_message': isi,
-          'last_message_at': DateTime.now().toUtc().toIso8601String(),
-        }).eq('id', roomId),
-        _tambahUnread(client, roomId),
-      ]);
-
       return ChatMessage(
         id: row['id'].toString(),
-        roomId: roomId,
-        senderId: me,
-        text: isi,
-        time: DateTime.tryParse((row['created_at'] as String?) ?? '')
-                ?.toLocal() ??
-            DateTime.now(),
+        roomId: row['room_id']?.toString() ?? roomId,
+        senderId: row['sender_id']?.toString() ?? me,
+        text: (row['body'] as String?) ?? teksPesan,
+        time: _waktu(row['created_at']) ?? DateTime.now(),
         isMe: true,
-        isRead: true,
-        isAdmin: jenisPesan.admin,
       );
     } on PostgrestException catch (e) {
       debugPrint('[Chat] Gagal mengirim pesan: ${e.message}');
       throw Exception('Pesan gagal terkirim. Coba lagi.');
+    } catch (e) {
+      debugPrint('[Chat] Gagal mengirim pesan: $e');
+      throw Exception('Pesan gagal terkirim. Coba lagi.');
     }
   }
 
-  /// Menandai seluruh pesan pada ruang sebagai telah dibaca.
+  /// Menandai ruang sebagai dibaca melalui RPC `mark_chat_room_read`.
   Future<void> markRoomRead(String roomId) async {
     final client = _safeClient;
-    if (client == null) return;
+    if (client == null || !_punyaSesi) return;
     try {
-      await client
-          .from('conversations')
-          .update({'unread_count': 0}).eq('id', roomId);
+      await client.rpc(
+        'mark_chat_room_read',
+        params: {'target_room_id': roomId},
+      );
     } on PostgrestException catch (e) {
       debugPrint('[Chat] Gagal menandai dibaca: ${e.message}');
-    }
-  }
-
-  /// Menghapus pesan yang dikirim pengguna sendiri pada ruang ini.
-  Future<void> clearMessages(String roomId) async {
-    final client = _requireClient();
-    final me = _myId;
-    if (me == null) return;
-    try {
-      await client
-          .from('chat_messages')
-          .delete()
-          .eq('conversation_id', roomId)
-          .eq('sender_id', me);
-      await client.from('conversations').update({
-        'last_message': '',
-      }).eq('id', roomId);
-    } on PostgrestException catch (e) {
-      debugPrint('[Chat] Gagal membersihkan riwayat: ${e.message}');
-      throw Exception('Gagal membersihkan riwayat. Coba lagi.');
-    }
-  }
-
-  /// Membuat (atau memakai ulang) ruang percakapan dengan sebuah kontak.
-  ///
-  /// Tiga bentuk ruang: pengguna -> admin (kanal bantuan, `admin_id` terisi),
-  /// admin -> pengguna (balasan laporan), dan pengguna <-> pengguna
-  /// (`peer_id` terisi, `admin_id` kosong).
-  Future<ChatRoom> createRoom(ChatContact contact) async {
-    final client = _requireClient();
-    final me = _myId;
-    if (me == null) {
-      throw Exception('Kamu harus masuk dulu untuk memulai chat.');
-    }
-
-    final akuAdmin = await _isAdmin(client, me);
-    final diaAdmin = contact.isAdmin;
-    var pencarian = client.from('conversations').select();
-    final Map<String, dynamic> isiBaru;
-
-    if (akuAdmin != diaAdmin) {
-      final userId = akuAdmin ? contact.id : me;
-      final adminId = akuAdmin ? me : contact.id;
-      pencarian = pencarian.eq('user_id', userId).eq('admin_id', adminId);
-      isiBaru = {
-        'user_id': userId,
-        'admin_id': adminId,
-        'judul': 'Percakapan baru',
-      };
-    } else {
-      // Arah ruang bisa dibuat oleh salah satu pihak, jadi cari dua arah.
-      pencarian = pencarian.or(
-        'and(user_id.eq.$me,peer_id.eq.${contact.id}),'
-        'and(user_id.eq.${contact.id},peer_id.eq.$me)',
-      );
-      isiBaru = {
-        'user_id': me,
-        'peer_id': contact.id,
-        'judul': 'Percakapan baru',
-      };
-    }
-
-    try {
-      final existing = await pencarian.limit(1);
-      if (existing.isNotEmpty) {
-        final row = existing.first;
-        return ChatRoom(
-          id: row['id'].toString(),
-          name: contact.name,
-          avatarUrl: contact.avatarUrl,
-          lastMessage: (row['last_message'] as String?) ?? '',
-          lastMessageTime:
-              DateTime.tryParse((row['last_message_at'] as String?) ?? '')
-                      ?.toLocal() ??
-                  DateTime.now(),
-          unreadCount: (row['unread_count'] as num?)?.toInt() ?? 0,
-          isReadOnly: (row['is_read_only'] as bool?) ?? false,
-          peerId: contact.id,
-        );
-      }
-
-      final row =
-          await client.from('conversations').insert(isiBaru).select().single();
-      return ChatRoom(
-        id: row['id'].toString(),
-        name: contact.name,
-        avatarUrl: contact.avatarUrl,
-        lastMessage: '',
-        lastMessageTime: DateTime.now(),
-        peerId: contact.id,
-      );
-    } on PostgrestException catch (e) {
-      debugPrint('[Chat] Gagal membuat percakapan: ${e.message}');
-      throw Exception('Gagal memulai percakapan. Coba lagi.');
-    }
-  }
-
-  // ===== Helper =====
-
-  Future<Map<String, Map<String, dynamic>>> _fetchProfil(
-    SupabaseClient client,
-    List<String> ids,
-  ) async {
-    if (ids.isEmpty) return const {};
-    try {
-      final rows = await client
-          .from('profiles')
-          .select('id, full_name, username, avatar_url, role')
-          .inFilter('id', ids);
-      return {
-        for (final row in rows) '${row['id']}': Map<String, dynamic>.from(row),
-      };
-    } on PostgrestException catch (e) {
-      debugPrint('[Chat] Gagal membaca profil: ${e.message}');
-      return const {};
-    }
-  }
-
-  List<String> _peerIds(List<dynamic> rows, String me) {
-    final ids = <String>{};
-    for (final row in rows) {
-      for (final key in ['user_id', 'admin_id', 'peer_id']) {
-        final id = row[key]?.toString();
-        if (id != null && id != me) ids.add(id);
-      }
-    }
-    return ids.toList();
-  }
-
-  ChatContact _kontakDari(Map<String, dynamic> row) => ChatContact(
-        id: row['id'].toString(),
-        name: namaTampilDari(row),
-        username: usernameTampilDari(row),
-        avatarUrl: row['avatar_url'] as String?,
-        role: (row['role'] as String?) ?? 'pembelajar',
-      );
-
-  /// Id teman yang pertemanannya sudah `accepted`. Bila tabel `friendships`
-  /// belum ada (patch SQL belum dijalankan), hasilnya kosong.
-  Future<List<String>> _temanIds(SupabaseClient client, String me) async {
-    try {
-      final rows = await client
-          .from('friendships')
-          .select('requester_id, addressee_id')
-          .eq('status', 'accepted')
-          .or('requester_id.eq.$me,addressee_id.eq.$me');
-      final ids = <String>{};
-      for (final row in rows) {
-        for (final key in ['requester_id', 'addressee_id']) {
-          final id = row[key]?.toString();
-          if (id != null && id != me) ids.add(id);
-        }
-      }
-      return ids.toList();
     } catch (e) {
-      debugPrint('[Chat] friendships belum siap: $e');
-      return const [];
+      debugPrint('[Chat] Gagal menandai dibaca: $e');
     }
   }
 
-  bool _adminDari(Map<String, dynamic>? profil) =>
-      (profil?['role'] as String?) == 'admin';
-
-  Future<String?> _namaAdmin(SupabaseClient client) async {
+  /// Waktu baca lawan bicara; null bila RPC belum tersedia atau belum dibaca.
+  Future<DateTime?> getRoomReadAt(String roomId) async {
+    final client = _safeClient;
+    if (client == null || !_punyaSesi) return null;
     try {
-      final rows = await client
-          .from('profiles')
-          .select('full_name, username')
-          .eq('role', 'admin')
-          .limit(1);
-      if (rows.isEmpty) return null;
-      final nama = (rows.first['full_name'] as String?)?.trim();
-      if (nama != null && nama.isNotEmpty) return 'Admin · $nama';
-      return 'Admin Sign.L';
+      final value = await client.rpc(
+        'get_chat_room_read_at',
+        params: {'target_room_id': roomId},
+      );
+      return _waktu(value);
     } catch (e) {
-      debugPrint('[Chat] Gagal membaca nama admin: $e');
+      debugPrint('[Chat] Gagal membaca status baca: $e');
       return null;
     }
   }
 
-  Future<bool> _isAdmin(SupabaseClient client, String userId) async {
-    try {
-      final row = await client
-          .from('profiles')
-          .select('role')
-          .eq('id', userId)
-          .maybeSingle();
-      return (row?['role'] as String?) == 'admin';
-    } catch (e) {
-      debugPrint('[Chat] Gagal memeriksa role: $e');
-      return false;
-    }
+  /// Stream waktu baca lawan bicara yang berubah secara realtime.
+  Stream<DateTime?> watchRoomReadState(String roomId) {
+    final client = _safeClient;
+    if (client == null || !_punyaSesi) return const Stream.empty();
+
+    late StreamController<DateTime?> controller;
+    RealtimeChannel? channel;
+    Timer? debounce;
+    controller = StreamController<DateTime?>.broadcast(
+      onListen: () {
+        channel = client
+            .channel(
+              'chat_read_state:$roomId:${DateTime.now().millisecondsSinceEpoch}',
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'chat_room_members',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'room_id',
+                value: roomId,
+              ),
+              callback: (_) {
+                debounce?.cancel();
+                debounce = Timer(const Duration(milliseconds: 150), () async {
+                  if (controller.isClosed) return;
+                  try {
+                    controller.add(await getRoomReadAt(roomId));
+                  } catch (e) {
+                    debugPrint('[Chat] Gagal menyinkronkan status baca: $e');
+                  }
+                });
+              },
+            )
+            .subscribe();
+      },
+      onCancel: () {
+        debounce?.cancel();
+        channel?.unsubscribe();
+        controller.close();
+      },
+    );
+    return controller.stream;
   }
 
-  Future<_InfoPercakapan> _infoPercakapan(
-    SupabaseClient client,
-    String roomId,
-  ) async {
+  /// Menyembunyikan riwayat ruang bagi pengguna saat ini.
+  Future<void> clearMessages(String roomId) async {
+    final client = _safeClient;
+    if (client == null || !_punyaSesi) return;
     try {
-      final row = await client
-          .from('conversations')
-          .select('is_read_only, user_id, admin_id')
-          .eq('id', roomId)
-          .maybeSingle();
-      final me = _myId;
-      final adminId = row?['admin_id']?.toString();
-      final admin = adminId == me || await _isAdmin(client, me ?? '');
-      return _InfoPercakapan(
-        readOnly: (row?['is_read_only'] as bool?) ?? false,
-        admin: admin,
+      await client.rpc(
+        'clear_chat_room_history',
+        params: {'target_room_id': roomId},
       );
     } on PostgrestException catch (e) {
-      debugPrint('[Chat] Gagal membaca info percakapan: ${e.message}');
-      return const _InfoPercakapan(readOnly: false, admin: false);
-    }
-  }
-
-  Future<void> _tambahUnread(SupabaseClient client, String roomId) async {
-    try {
-      await client.rpc('bump_unread', params: {'p_conv': roomId});
+      debugPrint('[Chat] Gagal membersihkan riwayat: ${e.message}');
+      throw Exception('Gagal membersihkan riwayat. Coba lagi.');
     } catch (e) {
-      debugPrint('[Chat] bump_unread gagal, memakai nilai 1: $e');
-      try {
-        await client
-            .from('conversations')
-            .update({'unread_count': 1}).eq('id', roomId);
-      } catch (_) {
-        // Abaikan: preview pesan tetap tersimpan.
-      }
+      debugPrint('[Chat] Gagal membersihkan riwayat: $e');
+      throw Exception('Gagal membersihkan riwayat. Coba lagi.');
     }
   }
-}
 
-class _InfoPercakapan {
-  final bool readOnly;
-  final bool admin;
+  /// Mengubah status bisu ruang melalui RPC `set_chat_room_muted`.
+  Future<void> setRoomMuted(String roomId, bool muted) async {
+    final client = _safeClient;
+    if (client == null || !_punyaSesi) return;
+    try {
+      await client.rpc(
+        'set_chat_room_muted',
+        params: {'target_room_id': roomId, 'muted': muted},
+      );
+    } catch (e) {
+      debugPrint('[Chat] Gagal mengubah status notifikasi: $e');
+    }
+  }
 
-  const _InfoPercakapan({required this.readOnly, required this.admin});
+  /// Membuat atau memakai ulang ruang percakapan langsung dengan [contact].
+  Future<ChatRoom> createRoom(ChatContact contact) async {
+    final client = _requireClient();
+    if (!_punyaSesi) {
+      throw Exception('Kamu harus masuk dulu untuk memulai chat.');
+    }
+    try {
+      final roomId = await client.rpc(
+        'get_or_create_direct_chat',
+        params: {'target_user_id': contact.id},
+      ) as String;
+      try {
+        return await getChatRoomById(roomId);
+      } catch (_) {
+        return ChatRoom(
+          id: roomId,
+          name: contact.name,
+          avatarUrl: contact.avatarUrl,
+          lastMessage: '',
+          lastMessageTime: DateTime.now(),
+          peerId: contact.id,
+        );
+      }
+    } on PostgrestException catch (e) {
+      debugPrint('[Chat] Gagal membuat percakapan: ${e.message}');
+      throw Exception('Gagal memulai percakapan. Coba lagi.');
+    } catch (e) {
+      debugPrint('[Chat] Gagal membuat percakapan: $e');
+      throw Exception('Gagal memulai percakapan. Coba lagi.');
+    }
+  }
+
+  /// Mencari satu ruang dari daftar `get_chat_rooms`.
+  Future<ChatRoom> getChatRoomById(String roomId) async {
+    final rooms = await getChatRooms();
+    return rooms.firstWhere(
+      (room) => room.id == roomId,
+      orElse: () => throw StateError('Percakapan tidak ditemukan.'),
+    );
+  }
+
+  /// Membuat ruang grup baru melalui RPC `create_chat_group`.
+  Future<ChatRoom> createGroup({
+    required String name,
+    required List<String> memberIds,
+  }) async {
+    final client = _requireClient();
+    if (!_punyaSesi) {
+      throw Exception('Kamu harus masuk dulu untuk membuat grup.');
+    }
+    try {
+      final roomId = await client.rpc(
+        'create_chat_group',
+        params: {'group_name': name, 'member_ids': memberIds},
+      ) as String;
+      return ChatRoom(
+        id: roomId,
+        name: name.trim(),
+        lastMessage: '',
+        lastMessageTime: DateTime.now(),
+        isGroup: true,
+        memberCount: memberIds.length + 1,
+      );
+    } on PostgrestException catch (e) {
+      debugPrint('[Chat] Gagal membuat grup: ${e.message}');
+      throw Exception('Gagal membuat grup. Coba lagi.');
+    } catch (e) {
+      debugPrint('[Chat] Gagal membuat grup: $e');
+      throw Exception('Gagal membuat grup. Coba lagi.');
+    }
+  }
 }

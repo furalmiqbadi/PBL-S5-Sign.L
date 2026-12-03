@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../controllers/chat_controller.dart';
+import '../../controllers/notification_controller.dart';
 import '../../services/auth_service.dart';
 import '../../services/saved_accounts_service.dart';
 import '../admin/admin_panel_page.dart';
@@ -34,6 +36,12 @@ Future<void> openSesuaiRole(BuildContext context) async {
   );
 }
 
+/// Membersihkan data milik akun sebelumnya setelah sesi berubah.
+void _resetDataAkun(BuildContext context) {
+  context.read<NotificationController>().reset();
+  context.read<ChatController>().reset();
+}
+
 /// Meminta konfirmasi lalu keluar dari akun dan kembali ke [LoginPage].
 ///
 /// Dipakai tombol keluar di tab Profil, halaman Pengaturan, dan panel admin
@@ -57,6 +65,7 @@ Future<void> konfirmasiKeluar(
 
   await context.read<AuthController>().logout();
   if (!context.mounted) return;
+  _resetDataAkun(context);
   Navigator.pushAndRemoveUntil(
     context,
     MaterialPageRoute(builder: (_) => const AccountChooserPage()),
@@ -85,7 +94,8 @@ class _AccountChooserPageState extends State<AccountChooserPage> {
     final ok = await controller.switchAccount(account);
     if (!mounted) return;
     if (!ok) {
-      final message = controller.errorMessage ??
+      final message =
+          controller.errorMessage ??
           'Sesi akun tidak tersedia. Silakan masuk lagi.';
       await controller.removeSavedAccount(account.email);
       if (!mounted) return;
@@ -98,11 +108,13 @@ class _AccountChooserPageState extends State<AccountChooserPage> {
       );
       return;
     }
+    _resetDataAkun(context);
     if (controller.isAdmin) {
       Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const AdminPanelPage()),
-          (_) => false);
+        context,
+        MaterialPageRoute(builder: (_) => const AdminPanelPage()),
+        (_) => false,
+      );
     } else {
       openHome(context);
     }
@@ -112,7 +124,8 @@ class _AccountChooserPageState extends State<AccountChooserPage> {
     await context.read<AuthController>().removeSavedAccount(account.email);
     if (mounted) {
       setState(
-          () => _accounts = context.read<AuthController>().savedAccounts());
+        () => _accounts = context.read<AuthController>().savedAccounts(),
+      );
     }
   }
 
@@ -141,42 +154,53 @@ class _AccountChooserPageState extends State<AccountChooserPage> {
                   child: Text('Belum ada akun tersimpan.'),
                 )
               else
-                ...accounts.map((account) => Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 6),
-                        leading: CircleAvatar(
-                          backgroundColor:
-                              AppColors.primary.withValues(alpha: .12),
-                          child: Text(
-                            account.name.isEmpty
-                                ? '?'
-                                : account.name[0].toUpperCase(),
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w800,
-                            ),
+                ...accounts.map(
+                  (account) => Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      leading: CircleAvatar(
+                        backgroundColor: AppColors.primary.withValues(
+                          alpha: .12,
+                        ),
+                        child: Text(
+                          account.name.isEmpty
+                              ? '?'
+                              : account.name[0].toUpperCase(),
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        title: Text(account.name,
-                            style: AppTextStyles.labelMedium),
-                        subtitle: Text(account.email),
-                        onTap: () => _switch(account),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (_) => _remove(account),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                                value: 'remove', child: Text('Hapus akun')),
-                          ],
-                        ),
                       ),
-                    )),
+                      title: Text(
+                        account.name,
+                        style: AppTextStyles.labelMedium,
+                      ),
+                      subtitle: Text(account.email),
+                      onTap: () => _switch(account),
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (_) => _remove(account),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text('Hapus akun'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
               PrimaryButton(
                 text: 'Masuk dengan akun lain',
-                onTap: () => Navigator.pushReplacement(context,
-                    MaterialPageRoute(builder: (_) => const LoginPage())),
+                onTap: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LoginPage()),
+                ),
               ),
             ],
           );
@@ -230,6 +254,7 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
 
     if (ok) {
+      _resetDataAkun(context);
       // Satu pintu login: role admin dibaca dari tabel profiles, lalu
       // diarahkan ke panel admin tanpa halaman login terpisah.
       if (c.isAdmin) {
@@ -291,8 +316,10 @@ class _LoginPageState extends State<LoginPage> {
               ),
               child: Text(
                 'Lupa kata sandi?',
-                style: AppTextStyles.labelXSmall
-                    .copyWith(color: pink, fontWeight: FontWeight.w800),
+                style: AppTextStyles.labelXSmall.copyWith(
+                  color: pink,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
@@ -353,7 +380,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
     if (!RegExp(r'^[a-z0-9._]{3,20}$').hasMatch(userText)) {
       _message(
-          'Username 3-20 karakter, hanya huruf, angka, titik, atau garis bawah.');
+        'Username 3-20 karakter, hanya huruf, angka, titik, atau garis bawah.',
+      );
       return;
     }
     if (!RegExp(r'^[\w.+-]+@[\w-]+\.[\w.-]+$').hasMatch(emailText)) {
@@ -388,6 +416,7 @@ class _RegisterPageState extends State<RegisterPage> {
     }
 
     if (c.isLoggedIn) {
+      _resetDataAkun(context);
       // Nama & foto profil dilengkapi di halaman berikutnya.
       Navigator.pushAndRemoveUntil(
         context,
@@ -404,8 +433,7 @@ class _RegisterPageState extends State<RegisterPage> {
       context,
       icon: Icons.mark_email_read_outlined,
       title: 'Cek Email Kamu',
-      message:
-          'Pendaftaran berhasil. Klik tautan verifikasi di email kamu, lalu masuk.',
+      message: 'Pendaftaran berhasil. Klik tautan verifikasi di email kamu, lalu masuk.',
       showCancel: false,
       confirmLabel: 'Mengerti',
     );
@@ -438,8 +466,7 @@ class _RegisterPageState extends State<RegisterPage> {
         children: [
           const AuthHeader(
             title: 'Mulai perjalanan isyaratmu',
-            subtitle:
-                'Cukup username, email, dan kata sandi. Nama serta foto profil diatur di langkah berikutnya.',
+            subtitle: 'Cukup username, email, dan kata sandi. Nama serta foto profil diatur di langkah berikutnya.',
           ),
           const SizedBox(height: 22),
           AuthField(
@@ -495,8 +522,10 @@ class _RegisterPageState extends State<RegisterPage> {
               borderRadius: BorderRadius.circular(12),
               onTap: () => setState(() => accepted = !accepted),
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 10,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -603,8 +632,7 @@ class _ForgotPageState extends State<ForgotPage> {
       context,
       icon: Icons.mark_email_read_outlined,
       title: 'Cek Email Kamu',
-      message:
-          'Tautan reset sudah dikirim. Buka email kamu dan klik tautan tersebut untuk membuat kata sandi baru.',
+      message: 'Tautan reset sudah dikirim. Buka email kamu dan klik tautan tersebut untuk membuat kata sandi baru.',
       showCancel: false,
       confirmLabel: 'Mengerti',
     );
@@ -619,8 +647,7 @@ class _ForgotPageState extends State<ForgotPage> {
         children: [
           const AuthHeader(
             title: 'Lupa Kata Sandi?',
-            subtitle:
-                'Tenang, masukkan email terdaftar kamu dan kami siapkan tautan untuk membuat kata sandi baru.',
+            subtitle: 'Tenang, masukkan email terdaftar kamu dan kami siapkan tautan untuk membuat kata sandi baru.',
           ),
           const SizedBox(height: 28),
           AuthField(
@@ -645,14 +672,19 @@ class _ForgotPageState extends State<ForgotPage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.lightbulb_outline_rounded,
-                    color: AppColors.primary, size: 20),
+                const Icon(
+                  Icons.lightbulb_outline_rounded,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Tips Praktis\nCek folder Spam atau Promosi jika tautan belum masuk dalam 2 menit.',
-                    style: AppTextStyles.labelXSmall
-                        .copyWith(color: AppColors.textPrimary, height: 1.5),
+                    style: AppTextStyles.labelXSmall.copyWith(
+                      color: AppColors.textPrimary,
+                      height: 1.5,
+                    ),
                   ),
                 ),
               ],
@@ -731,8 +763,10 @@ class _ResetPageState extends State<ResetPage> {
       return;
     }
 
-    final ok =
-        await c.resetPassword(password: passText, confirmation: confirmText);
+    final ok = await c.resetPassword(
+      password: passText,
+      confirmation: confirmText,
+    );
     if (!mounted) return;
 
     if (ok) {
@@ -742,8 +776,7 @@ class _ResetPageState extends State<ResetPage> {
         iconColor: AppColors.success,
         iconBackground: AppColors.successSoft,
         title: 'Kata Sandi Diperbarui',
-        message:
-            'Kata sandi kamu sudah berhasil diperbarui. Silakan masuk atau lanjutkan ke beranda.',
+        message: 'Kata sandi kamu sudah berhasil diperbarui. Silakan masuk atau lanjutkan ke beranda.',
         cancelLabel: 'Halaman Masuk',
         confirmLabel: 'Ke Beranda',
         barrierDismissible: false,
@@ -806,8 +839,11 @@ class _ResetPageState extends State<ResetPage> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.shield_outlined,
-                    color: AppColors.info, size: 19),
+                const Icon(
+                  Icons.shield_outlined,
+                  color: AppColors.info,
+                  size: 19,
+                ),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(

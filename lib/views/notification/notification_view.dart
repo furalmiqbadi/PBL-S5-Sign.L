@@ -15,7 +15,6 @@ import '../widgets/app_screen_header.dart';
 import '../widgets/filter_chip_row.dart';
 import '../widgets/notification_tile.dart';
 import '../widgets/section_header.dart';
-import '../widgets/signl_nav_bar.dart';
 
 /// Layar Notifikasi.
 class NotificationScreen extends StatefulWidget {
@@ -62,23 +61,19 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
     final route = switch (notification.target) {
       NotificationTarget.community => MaterialPageRoute<void>(
-          builder: (_) => const PushedPage(
-            title: 'Komunitas',
-            child: KomunitasPage(),
-          ),
-        ),
+        builder: (_) =>
+            const PushedPage(title: 'Komunitas', child: KomunitasPage()),
+      ),
       NotificationTarget.learning => MaterialPageRoute<void>(
-          builder: (_) => const DetailMateriPage(),
-        ),
+        builder: (_) => const DetailMateriPage(),
+      ),
       NotificationTarget.achievement => MaterialPageRoute<void>(
-          builder: (_) => const PushedPage(
-            title: 'Profil',
-            child: ProfileScreen(),
-          ),
-        ),
+        builder: (_) =>
+            const PushedPage(title: 'Profil', child: ProfileScreen()),
+      ),
       NotificationTarget.chat => MaterialPageRoute<void>(
-          builder: (_) => const ChatListScreen(),
-        ),
+        builder: (_) => const ChatListScreen(),
+      ),
     };
 
     Navigator.of(context).push(route);
@@ -92,7 +87,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppColors.background,
       body: AppBackground(
         child: Column(
           children: [
@@ -102,10 +97,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 title: 'Notifikasi',
                 actions: [
                   HeaderIconButton(
-                    icon:
-                        _searching ? Icons.close_rounded : Icons.search_rounded,
-                    semanticLabel:
-                        _searching ? 'Tutup pencarian' : 'Cari notifikasi',
+                    icon: _searching
+                        ? Icons.close_rounded
+                        : Icons.search_rounded,
+                    semanticLabel: _searching
+                        ? 'Tutup pencarian'
+                        : 'Cari notifikasi',
                     onTap: _toggleSearch,
                   ),
                 ],
@@ -119,7 +116,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     children: [
                       if (_searching)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                           child: TextField(
                             controller: _searchController,
                             autofocus: true,
@@ -154,11 +151,11 @@ class _NotificationScreenState extends State<NotificationScreen> {
                           ),
                         ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
                         child: _buildSummaryRow(controller),
                       ),
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: FilterChipRow(
                           labels: const [
                             'Semua',
@@ -167,8 +164,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
                             'Pencapaian',
                           ],
                           selectedIndex: controller.filter.index,
-                          onSelected: (index) => controller
-                              .setFilter(NotificationFilter.values[index]),
+                          onSelected: (index) => controller.setFilter(
+                            NotificationFilter.values[index],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -181,7 +179,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: const SignlNavBar(selectedIndex: -1),
     );
   }
 
@@ -194,8 +191,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
             unread > 0
                 ? '$unread notifikasi belum dibaca'
                 : 'Semua notifikasi sudah dibaca',
-            style: AppTextStyles.bodyMedium
-                .copyWith(color: AppColors.textSecondary),
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
         if (unread > 0)
@@ -235,8 +233,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
             Text(
               controller.errorMessage!,
               textAlign: TextAlign.center,
-              style: AppTextStyles.bodyMedium
-                  .copyWith(color: AppColors.textSecondary),
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 12),
             TextButton(
@@ -266,8 +265,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
               controller.query.isEmpty
                   ? 'Belum ada notifikasi di kategori ini.'
                   : 'Notifikasi tidak ditemukan.',
-              style: AppTextStyles.bodyMedium
-                  .copyWith(color: AppColors.textSecondary),
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
           ],
         ),
@@ -275,7 +275,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         if (today.isNotEmpty) ...[
           _buildSectionLabel('Hari ini'),
@@ -308,13 +308,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
     NotificationController controller,
     AppNotification notification,
   ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: NotificationTile(
-        notification: notification,
-        onTap: () => _openNotification(context, controller, notification),
-        onAction: () => _openNotification(context, controller, notification),
-      ),
+    return NotificationTile(
+      notification: notification,
+      onTap: () => _openNotification(context, controller, notification),
+      onAction: () => _openNotification(context, controller, notification),
     );
   }
 }

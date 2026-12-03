@@ -208,20 +208,38 @@ class ChatController extends ChangeNotifier {
   }
 
   void _startBackgroundSync() {
-    _syncTimer ??= Timer.periodic(
-      const Duration(seconds: 12),
-      (_) async {
-        await loadRooms(force: true);
-        final room = activeRoom;
-        if (room == null || isSending) return;
-        try {
-          activeMessages = await _service.getMessages(room.id);
-          notifyListeners();
-        } catch (_) {
-          // Daftar chat tetap bisa diperbarui meski detail gagal disegarkan.
-        }
-      },
-    );
+    _syncTimer ??= Timer.periodic(const Duration(seconds: 12), (_) async {
+      await loadRooms(force: true);
+      final room = activeRoom;
+      if (room == null || isSending) return;
+      try {
+        activeMessages = await _service.getMessages(room.id);
+        notifyListeners();
+      } catch (_) {
+        // Daftar chat tetap bisa diperbarui meski detail gagal disegarkan.
+      }
+    });
+  }
+
+  /// Membersihkan data milik akun sebelumnya setelah logout/ganti akun.
+  void reset() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _rooms = [];
+    _hasLoaded = false;
+    activeRoom = null;
+    activeMessages = [];
+    filter = ChatFilter.semua;
+    query = '';
+    _mutedRoomIds.clear();
+    contacts = [];
+    isLoading = false;
+    isLoadingContacts = false;
+    isSending = false;
+    errorMessage = null;
+    contactsErrorMessage = null;
+    roomErrorMessage = null;
+    notifyListeners();
   }
 
   @override
@@ -232,9 +250,7 @@ class ChatController extends ChangeNotifier {
 
   void _markRoomAsRead(String roomId) {
     _rooms = _rooms
-        .map(
-          (room) => room.id == roomId ? room.copyWith(unreadCount: 0) : room,
-        )
+        .map((room) => room.id == roomId ? room.copyWith(unreadCount: 0) : room)
         .toList();
   }
 
@@ -248,9 +264,7 @@ class ChatController extends ChangeNotifier {
       );
     }).toList();
 
-    updated.sort(
-      (a, b) => b.lastMessageTime.compareTo(a.lastMessageTime),
-    );
+    updated.sort((a, b) => b.lastMessageTime.compareTo(a.lastMessageTime));
     _rooms = updated;
   }
 }

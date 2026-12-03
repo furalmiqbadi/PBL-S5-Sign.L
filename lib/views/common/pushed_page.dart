@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_colors.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_screen_header.dart';
 
@@ -18,7 +19,7 @@ class PushedPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppColors.background,
       body: AppBackground(
         child: Column(
           children: [

@@ -5,8 +5,10 @@ Apply `migrations/20261111230000_chat_notifications.sql` first, then
 `migrations/20261114120000_chat_read_receipts.sql`, then
 `migrations/20261115000000_chat_groups.sql`, then
 `migrations/20261115000001_chat_groups_notify_safe.sql`, then
-`migrations/20261115000002_profile_backend.sql`, and finally
-`migrations/20261115000003_username_immutable.sql`, to the same Supabase
+`migrations/20261115000002_profile_backend.sql`,
+`migrations/20261115000003_username_immutable.sql`,
+`migrations/20261116000000_hasil_kuis_rls.sql`, and finally
+`migrations/20261116000001_chat_messages_alignment.sql`, to the same Supabase
 project configured by the app. Paste the files into the Supabase SQL Editor in that
 order, or link the local Supabase CLI project and run `supabase db push`.
 
@@ -55,3 +57,14 @@ edit-profile screen shows the field as read-only. It also restores any profile
 whose username drifted from the auth metadata back to the login identity and
 best-effort syncs `full_name`/`name` into `raw_user_meta_data`, so notifications
 that read auth metadata show the latest name.
+
+The `hasil_kuis` RLS migration replaces any existing INSERT policy with one that
+only accepts `auth.uid() = user_id` and adds the matching SELECT policy, so the
+quiz result screen can save scores (including a failing score) and read back
+its own history. It is idempotent and skips itself when the table is absent.
+
+The chat alignment migration repairs databases that already had a legacy
+`chat_messages` table when the chat migration ran: it adds `room_id` (backfilled
+from `conversation_id`), adds `chat_rooms.updated_at`, restores the canonical
+SELECT/INSERT policies, and drops the legacy permissive chat policies. It is
+idempotent and aborts with a clear error if `conversation_id` cannot be backfilled.

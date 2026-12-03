@@ -58,4 +58,6 @@ graphify-out/
 docs/
 mlwebtest/
 testandroid/
-supabase/
+supabase/*
+!supabase/migrations/
+!supabase/migrations/*.sql

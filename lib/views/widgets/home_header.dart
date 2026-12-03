@@ -13,6 +13,9 @@ class HomeHeader extends StatelessWidget {
   /// Jumlah notifikasi belum dibaca. Badge disembunyikan bila 0.
   final int notificationCount;
 
+  /// Jumlah pesan belum dibaca. Badge DM disembunyikan bila 0.
+  final int messageCount;
+
   /// URL foto profil pengguna. Null = tampilkan inisial [userName].
   final String? avatarUrl;
 
@@ -30,6 +33,7 @@ class HomeHeader extends StatelessWidget {
   const HomeHeader({
     super.key,
     this.notificationCount = 0,
+    this.messageCount = 0,
     this.avatarUrl,
     this.userName = labelNamaNetral,
     this.onNotifications,
@@ -63,6 +67,7 @@ class HomeHeader extends StatelessWidget {
         HeaderIconButton(
           svgAsset: 'assets/images/dm_fix.svg',
           semanticLabel: 'Pesan langsung',
+          badge: messageCount > 0 ? '$messageCount' : null,
           onTap: onMessages,
         ),
         const SizedBox(width: 8),
