@@ -20,6 +20,22 @@ class AuthService {
 
   AuthService({SupabaseClient? client}) : _customClient = client;
 
+  /// Aturan kata sandi: minimal 8 karakter, memuat huruf besar, huruf kecil,
+  /// dan angka. Mengembalikan pesan kesalahan, atau `null` bila valid.
+  static String? validasiKataSandi(String nilai) {
+    if (nilai.length < 8) return 'Kata sandi minimal 8 karakter.';
+    if (!RegExp(r'[A-Z]').hasMatch(nilai)) {
+      return 'Kata sandi harus memuat huruf besar.';
+    }
+    if (!RegExp(r'[a-z]').hasMatch(nilai)) {
+      return 'Kata sandi harus memuat huruf kecil.';
+    }
+    if (!RegExp(r'[0-9]').hasMatch(nilai)) {
+      return 'Kata sandi harus memuat angka.';
+    }
+    return null;
+  }
+
   /// Mengubah pesan bawaan Supabase (Inggris) menjadi pesan yang ramah.
   static String friendlyMessage(String raw) {
     final m = raw.toLowerCase();

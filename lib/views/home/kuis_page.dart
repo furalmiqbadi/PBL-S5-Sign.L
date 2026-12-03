@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/kuis_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import 'quiz_page.dart';
 
@@ -68,13 +69,21 @@ class _KuisPageState extends State<KuisPage> {
     }
 
     final bisa = _kuis.where((k) => k.bisaDikerjakan).length;
-    final kuisMateri = _kuis.where((k) => !k.isLatihan).toList();
+    // Ujian yang bisa dikerjakan tampil lebih dulu, kuis terkunci di bawah.
+    int urut(KuisInfo k) => k.bisaDikerjakan ? (k.sudahDikerjakan ? 1 : 0) : 2;
+    final kuisMateri = _kuis.where((k) => !k.isLatihan).toList()
+      ..sort((a, b) => urut(a).compareTo(urut(b)));
     final latihan = _kuis.where((k) => k.isLatihan).toList();
 
     return RefreshIndicator(
       onRefresh: _muat,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          AppBottomNavBar.reservedSpace(context) + 16,
+        ),
         children: [
           _RingkasanKuis(tersedia: bisa, total: _kuis.length),
           const SizedBox(height: 24),
@@ -210,9 +219,6 @@ class _KartuKuis extends StatelessWidget {
     final metaColor = aktif ? AppColors.textSecondary : AppColors.textMuted;
 
     return AppCard(
-      color: aktif ? null : AppColors.surfaceTonal,
-      borderColor: aktif ? AppColors.border : AppColors.surfaceTonal,
-      shadows: aktif ? AppShadows.card : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -222,8 +228,8 @@ class _KartuKuis extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: aktif ? AppColors.pinkSoft : AppColors.surface,
-                  shape: BoxShape.circle,
+                  color: aktif ? AppColors.pinkSoft : AppColors.surfaceMuted,
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
                 child: Icon(
                   aktif ? Icons.quiz_rounded : Icons.lock_outline_rounded,
@@ -297,45 +303,38 @@ class _KartuKuis extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              onPressed: onStart,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.textOnPrimary,
-                disabledBackgroundColor: AppColors.border,
-                disabledForegroundColor: AppColors.textMuted,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.md),
+          if (aktif) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                onPressed: onStart,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.textOnPrimary,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.play_arrow_rounded, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      kuis.isLatihan ? 'Mulai Latihan' : 'Mulai Ujian',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    aktif
-                        ? Icons.play_arrow_rounded
-                        : Icons.lock_outline_rounded,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    aktif
-                        ? (kuis.isLatihan ? 'Mulai Latihan' : 'Mulai Ujian')
-                        : 'Belum Tersedia',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
             ),
-          ),
+          ],
         ],
       ),
     );

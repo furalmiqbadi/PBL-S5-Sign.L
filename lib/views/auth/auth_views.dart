@@ -360,8 +360,9 @@ class _RegisterPageState extends State<RegisterPage> {
       _message('Format email tidak valid.');
       return;
     }
-    if (passText.length < 8) {
-      _message('Kata sandi minimal 8 karakter.');
+    final salahSandi = AuthService.validasiKataSandi(passText);
+    if (salahSandi != null) {
+      _message(salahSandi);
       return;
     }
     if (passText != confirmText) {
@@ -444,7 +445,7 @@ class _RegisterPageState extends State<RegisterPage> {
           const SizedBox(height: 22),
           AuthField(
             label: 'Username',
-            hint: 'Masukkan username',
+            hint: 'Huruf kecil, angka, titik, atau garis bawah',
             icon: Icons.alternate_email_rounded,
             controller: username,
           ),
@@ -455,8 +456,8 @@ class _RegisterPageState extends State<RegisterPage> {
             controller: email,
           ),
           AuthField(
-            label: 'Kata Sandi (min. 8 karakter)',
-            hint: 'Masukkan kata sandi',
+            label: 'Kata Sandi',
+            hint: 'Min. 8 karakter, ada huruf besar, kecil, angka',
             icon: Icons.lock_outline_rounded,
             controller: password,
             password: !show,
@@ -714,10 +715,11 @@ class _ResetPageState extends State<ResetPage> {
       );
       return;
     }
-    if (passText.length < 8) {
+    final salahSandi = AuthService.validasiKataSandi(passText);
+    if (salahSandi != null) {
       showAppSnackBar(
         context,
-        'Kata sandi baru minimal 8 karakter.',
+        salahSandi,
         type: AppSnackType.warning,
       );
       return;
@@ -776,8 +778,8 @@ class _ResetPageState extends State<ResetPage> {
           ),
           const SizedBox(height: 28),
           AuthField(
-            label: 'Kata Sandi Baru (min. 8 karakter)',
-            hint: 'Masukkan kata sandi baru',
+            label: 'Kata Sandi Baru',
+            hint: 'Min. 8 karakter, ada huruf besar, kecil, angka',
             icon: Icons.lock_outline_rounded,
             controller: password,
             password: !show,
