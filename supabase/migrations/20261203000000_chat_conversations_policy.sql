@@ -1,0 +1,119 @@
+-- Chat berbasis `conversations`.
+--
+-- Tabel `conversations` dan kolom `chat_messages.conversation_id/body` dibuat
+-- di luar repo ini, sementara policy dari 20261111230000 hanya mengenal
+-- `chat_rooms`/`chat_room_members`. Akibatnya INSERT pesan selalu ditolak:
+--   new row violates row-level security policy for table "chat_messages"
+-- Migrasi ini menambah policy yang mengenal peserta percakapan.
+
+-- 1. Kolom yang dipakai aplikasi (aman dijalankan berulang).
+alter table public.chat_messages
+  add column if not exists conversation_id uuid,
+  add column if not exists body text;
+
+-- 2. `conversations` dibuat di luar repo; definisi ini hanya jaring pengaman.
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  admin_id uuid references auth.users (id) on delete set null,
+  peer_id uuid references auth.users (id) on delete cascade,
+  judul text,
+  last_message text default '',
+  last_message_at timestamptz default now(),
+  unread_count integer not null default 0,
+  is_read_only boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists conversations_last_message_idx
+  on public.conversations (last_message_at desc);
+
+alter table public.conversations enable row level security;
+
+-- 3. Apakah pengguna saat ini ikut dalam percakapan tersebut.
+create or replace function public.peserta_percakapan(p_conv uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.conversations c
+    where c.id = p_conv
+      and (
+        c.user_id = (select auth.uid())
+        or c.admin_id = (select auth.uid())
+        or c.peer_id = (select auth.uid())
+      )
+  );
+$$;
+
+grant execute on function public.peserta_percakapan(uuid) to authenticated;
+revoke all on function public.peserta_percakapan(uuid) from public, anon;
+
+-- 4. Policy pesan: baca dan tulis hanya untuk peserta percakapan.
+drop policy if exists "chat_messages_select_conversation" on public.chat_messages;
+create policy "chat_messages_select_conversation"
+  on public.chat_messages for select to authenticated
+  using (
+    conversation_id is not null
+    and public.peserta_percakapan(conversation_id)
+  );
+
+drop policy if exists "chat_messages_insert_conversation" on public.chat_messages;
+create policy "chat_messages_insert_conversation"
+  on public.chat_messages for insert to authenticated
+  with check (
+    sender_id = (select auth.uid())
+    and conversation_id is not null
+    and public.peserta_percakapan(conversation_id)
+  );
+
+-- 5. Policy percakapan: lihat, buat, dan perbarui ringkasan pesan terakhir.
+drop policy if exists "conversations_select_participant" on public.conversations;
+create policy "conversations_select_participant"
+  on public.conversations for select to authenticated
+  using (
+    user_id = (select auth.uid())
+    or admin_id = (select auth.uid())
+    or peer_id = (select auth.uid())
+  );
+
+drop policy if exists "conversations_insert_participant" on public.conversations;
+create policy "conversations_insert_participant"
+  on public.conversations for insert to authenticated
+  with check (
+    user_id = (select auth.uid())
+    or admin_id = (select auth.uid())
+    or peer_id = (select auth.uid())
+  );
+
+drop policy if exists "conversations_update_participant" on public.conversations;
+create policy "conversations_update_participant"
+  on public.conversations for update to authenticated
+  using (
+    user_id = (select auth.uid())
+    or admin_id = (select auth.uid())
+    or peer_id = (select auth.uid())
+  )
+  with check (
+    user_id = (select auth.uid())
+    or admin_id = (select auth.uid())
+    or peer_id = (select auth.uid())
+  );
+
+-- 6. Realtime untuk pesan baru (abaikan bila sudah ditambahkan sebelumnya).
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'chat_messages'
+  ) then
+    alter publication supabase_realtime add table public.chat_messages;
+  end if;
+end;
+$$;

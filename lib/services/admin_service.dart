@@ -1223,8 +1223,7 @@ class AdminService {
     await client.from('chat_messages').insert({
       'conversation_id': conversationId,
       'sender_id': adminId,
-      'isi': isi,
-      'dari_admin': true,
+      'body': isi,
     });
 
     return conversationId;

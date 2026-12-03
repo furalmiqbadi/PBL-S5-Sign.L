@@ -149,9 +149,12 @@ class ChatService {
     final client = _requireClient();
     final me = _myId;
     try {
+      // Kolom teks di database bernama `body`. Kolom `isi`/`dari_admin` tidak
+      // ada, jadi penanda admin dihitung dari `conversations.admin_id`.
+      final adminId = await _adminIdPercakapan(client, roomId);
       final rows = await client
           .from('chat_messages')
-          .select('id, conversation_id, sender_id, isi, dari_admin, created_at')
+          .select('id, conversation_id, sender_id, body, created_at')
           .eq('conversation_id', roomId)
           .order('created_at');
       return rows.map((row) {
@@ -161,13 +164,13 @@ class ChatService {
           id: row['id'].toString(),
           roomId: roomId,
           senderId: senderId ?? '',
-          text: (row['isi'] as String?) ?? '',
+          text: (row['body'] as String?) ?? '',
           time: DateTime.tryParse((row['created_at'] as String?) ?? '')
                   ?.toLocal() ??
               DateTime.now(),
           isMe: adalahAku,
           isRead: adalahAku,
-          isAdmin: (row['dari_admin'] as bool?) ?? false,
+          isAdmin: adminId != null && senderId == adminId,
         );
       }).toList();
     } on PostgrestException catch (e) {
@@ -183,6 +186,7 @@ class ChatService {
 
     late StreamController<ChatMessage> controller;
     RealtimeChannel? channel;
+    final adminId = _adminIdPercakapan(client, roomId);
     controller = StreamController<ChatMessage>.broadcast(
       onListen: () {
         channel = client
@@ -198,23 +202,25 @@ class ChatService {
                 column: 'conversation_id',
                 value: roomId,
               ),
-              callback: (payload) {
+              callback: (payload) async {
                 if (controller.isClosed) return;
                 final row = payload.newRecord;
                 final senderId = row['sender_id']?.toString() ?? '';
+                final idAdmin = await adminId;
+                if (controller.isClosed) return;
                 controller.add(
                   ChatMessage(
                     id: row['id']?.toString() ?? '',
                     roomId: row['conversation_id']?.toString() ?? roomId,
                     senderId: senderId,
-                    text: row['isi'] as String? ?? '',
+                    text: row['body'] as String? ?? '',
                     time: DateTime.tryParse(
                           row['created_at'] as String? ?? '',
                         )?.toLocal() ??
                         DateTime.now(),
                     isMe: senderId == me,
                     isRead: senderId == me,
-                    isAdmin: row['dari_admin'] as bool? ?? false,
+                    isAdmin: idAdmin != null && senderId == idAdmin,
                   ),
                 );
               },
@@ -285,8 +291,7 @@ class ChatService {
           .insert({
             'conversation_id': roomId,
             'sender_id': me,
-            'isi': isi,
-            'dari_admin': jenisPesan.admin,
+            'body': isi,
           })
           .select('id, created_at')
           .single();
@@ -490,6 +495,24 @@ class ChatService {
 
   bool _adminDari(Map<String, dynamic>? profil) =>
       (profil?['role'] as String?) == 'admin';
+
+  /// Id admin pemilik ruang, dipakai menandai bubble "Admin".
+  Future<String?> _adminIdPercakapan(
+    SupabaseClient client,
+    String roomId,
+  ) async {
+    try {
+      final row = await client
+          .from('conversations')
+          .select('admin_id')
+          .eq('id', roomId)
+          .maybeSingle();
+      return row?['admin_id']?.toString();
+    } catch (e) {
+      debugPrint('[Chat] Gagal membaca admin ruang: $e');
+      return null;
+    }
+  }
 
   Future<String?> _namaAdmin(SupabaseClient client) async {
     try {

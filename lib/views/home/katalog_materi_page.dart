@@ -63,13 +63,33 @@ class _KatalogMateriPageState extends State<KatalogMateriPage> {
     }, _muatUlang),
     tambahan: widget.daftarLama == null
         ? null
-        : TextButton(
-            onPressed: () =>
-                _buka(context, 'Daftar materi', widget.daftarLama!),
-            child: Text(
-              widget.admin
-                  ? 'Kelola materi dan kuis lama'
-                  : 'Lihat semua materi dan progres',
+        : AppCard(
+            padding: EdgeInsets.zero,
+            margin: const EdgeInsets.only(top: 4),
+            borderRadius: AppRadii.md,
+            child: ListTile(
+              minTileHeight: 60,
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceMuted,
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                ),
+                child: const Icon(
+                  Icons.folder_open_rounded,
+                  size: 22,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              title: Text(
+                widget.admin
+                    ? 'Kelola materi dan kuis lama'
+                    : 'Lihat semua materi dan progres',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  _buka(context, 'Daftar materi', widget.daftarLama!),
             ),
           ),
     tile: (row) => _MateriTile(
@@ -117,6 +137,7 @@ class _SubmateriState extends State<_Submateri> {
   Widget build(BuildContext context) => !widget.admin
       ? _DaftarBab(materiId: widget.materiId)
       : _DaftarMateri(
+    navOffset: true,
     rows: _rows,
     onRetry: _muatUlang,
     empty: 'Belum ada bagian.',
@@ -483,6 +504,7 @@ class _PelajaranState extends State<_Pelajaran> {
 
   @override
   Widget build(BuildContext context) => _DaftarMateri(
+    navOffset: true,
     rows: _rows,
     onRetry: _refresh,
     empty: 'Belum ada pelajaran di bagian ini.',
@@ -1469,7 +1491,7 @@ class _DaftarMateri extends StatelessWidget {
       floatingActionButton: navOffset
           ? Padding(
               padding: EdgeInsets.only(
-                bottom: AppBottomNavBar.barTopOffset(context) + 28,
+                bottom: AppBottomNavBar.barTopOffset(context) + 56,
               ),
               child: fab,
             )
@@ -1502,7 +1524,15 @@ class _MateriTile extends StatelessWidget {
     borderRadius: AppRadii.md,
     child: ListTile(
       minTileHeight: 60,
-      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: AppColors.pinkSoft,
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+        ),
+        child: Icon(icon, size: 22, color: AppColors.primary),
+      ),
       title: Row(
         children: [
           Flexible(child: Text(title)),

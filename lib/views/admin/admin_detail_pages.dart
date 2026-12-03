@@ -37,7 +37,12 @@ Widget adminPage({
           ),
         ),
       ),
-      const Divider(height: 1, color: AppColors.border),
+      const Divider(
+        height: 1,
+        color: AppColors.border,
+        indent: 20,
+        endIndent: 20,
+      ),
       Expanded(child: child),
     ],
   );
@@ -433,7 +438,7 @@ class _LaporanPenggunaPageState extends State<LaporanPenggunaPage> {
                           ),
                         ),
                         AppStatusBadge(
-                          label: selesai ? l.status : l.alasan,
+                          label: selesai ? _labelStatus(l.status) : l.alasan,
                           color: selesai
                               ? AppColors.textSecondary
                               : AppColors.danger,
@@ -493,7 +498,7 @@ class _LaporanPenggunaPageState extends State<LaporanPenggunaPage> {
                           style: AppTextStyles.bodySmall,
                         ),
                       ),
-                    if (!l.sudahDibalas)
+                    if (!l.sudahDibalas && !selesai)
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -523,6 +528,16 @@ class _LaporanPenggunaPageState extends State<LaporanPenggunaPage> {
 
 String _pesan(Object e) =>
     e is Exception ? e.toString().replaceFirst('Exception: ', '') : '$e';
+
+/// Status laporan disimpan sebagai kode; tampilkan sebagai kalimat.
+String _labelStatus(String status) => switch (status) {
+  'baru' => 'Baru',
+  'dieksekusi' => 'Dieksekusi',
+  'ditolak' => 'Ditolak',
+  'diabaikan' => 'Diabaikan',
+  'dihapus' => 'Konten dihapus',
+  _ => status,
+};
 
 /// Dialog balasan template untuk pelapor.
 ///
@@ -788,7 +803,7 @@ class _ModerasiChatPageState extends State<ModerasiChatPage> {
                           style: AppTextStyles.bodySmall,
                         ),
                       ),
-                    if (!l.sudahDibalas)
+                    if (!l.sudahDibalas && !selesai)
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,

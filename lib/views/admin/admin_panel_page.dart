@@ -23,7 +23,6 @@ import '../widgets/komunitas_header.dart';
 import '../widgets/section_header.dart';
 import '../widgets/user_avatar.dart';
 import 'admin_detail_pages.dart';
-import 'wizard_materi_page.dart';
 
 /// Panel admin dengan lima tab:
 /// `0 Dasbor · 1 Laporan · 2 Materi (tengah) · 3 Komunitas · 4 Profil`.
@@ -234,23 +233,6 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(20, 8, 20, bottom),
               children: [
-                FilledButton.icon(
-                  onPressed: _loading || _error != null
-                      ? null
-                      : () async {
-                          final saved = await Navigator.of(context).push<bool>(
-                            MaterialPageRoute(
-                              builder: (_) => WizardMateriPage(
-                                urutanAwal: _ringkasan.totalMateri + 1,
-                              ),
-                            ),
-                          );
-                          if (mounted && saved == true) await _muat();
-                        },
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Tambah materi'),
-                ),
-                const SizedBox(height: 20),
                 _dasborBagian('Perlu ditinjau', [
                   _AdminMenuTile(
                     icon: Icons.flag_rounded,
@@ -307,13 +289,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (_error != null)
-                  _buildErrorRingkasan()
-                else ...[
-                  Text('Ringkasan', style: AppTextStyles.titleLarge),
-                  const SizedBox(height: 8),
-                  _buildStatGrid(),
-                ],
-                const SizedBox(height: 20),
+                  _buildErrorRingkasan(),
                 _dasborBagian('Pengelolaan lainnya', [
                   _AdminMenuTile(
                     icon: Icons.people_alt_outlined,
@@ -419,32 +395,6 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
     );
   }
 
-  Widget _buildStatGrid() {
-    final stats = [
-      ('${_ringkasan.totalPengguna}', 'Pengguna'),
-      ('${_ringkasan.totalMateri}', 'Materi'),
-      ('${_ringkasan.totalKuis}', 'Kuis'),
-    ];
-    return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-      borderRadius: AppRadii.md,
-      child: Row(
-        children: [
-          for (final (value, label) in stats)
-            Expanded(
-              child: Column(
-                children: [
-                  Text(value, style: AppTextStyles.titleLarge),
-                  const SizedBox(height: 2),
-                  Text(label, style: AppTextStyles.bodySmall),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   // ───────────────────────────────────────────────────────────────────────
   // 1. LAPORAN
   // ───────────────────────────────────────────────────────────────────────
@@ -460,12 +410,14 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
             children: [
               AppChoiceChip(
                 label: 'Laporan Pengguna',
+                icon: Icons.flag_rounded,
                 isSelected: _laporanTab == 0,
                 onTap: () => setState(() => _laporanTab = 0),
               ),
               const SizedBox(width: 8),
               AppChoiceChip(
                 label: 'Moderasi Chat',
+                icon: Icons.forum_rounded,
                 isSelected: _laporanTab == 1,
                 onTap: () => setState(() => _laporanTab = 1),
               ),
