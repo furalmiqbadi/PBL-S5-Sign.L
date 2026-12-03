@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/materi_controller.dart';
+import '../../models/bab_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav_bar.dart';
@@ -9,7 +10,7 @@ import '../widgets/bab_card.dart';
 import '../widgets/current_progress_card.dart';
 import '../widgets/filter_chips.dart';
 import '../widgets/target_card.dart';
-import 'detail_materi_page.dart';
+import 'katalog_materi_page.dart';
 
 /// Konten tab Materi: filter, progres saat ini, daftar bab, dan target belajar.
 ///
@@ -38,11 +39,10 @@ class _MateriPageState extends State<MateriPage> {
     super.dispose();
   }
 
-  Future<void> _bukaDetail(String materiId) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => DetailMateriPage(materiId: materiId)),
-    );
+  /// Membuka katalog bagian materi (alur lama: bagian -> pelajaran -> tes foto)
+  /// dengan tampilan kartu progres seperti di tab ini.
+  Future<void> _bukaDetail(Bab bab) async {
+    bukaBagianMateri(context, materiId: bab.id, judul: bab.title);
     if (mounted) _controller.load(force: true);
   }
 
@@ -97,7 +97,7 @@ class _MateriPageState extends State<MateriPage> {
                 if (currentBab != null) ...[
                   CurrentProgressCard(
                     bab: currentBab,
-                    onTap: () => _bukaDetail(currentBab.id),
+                    onTap: () => _bukaDetail(currentBab),
                   ),
                   const SizedBox(height: 24),
                 ],
@@ -118,7 +118,7 @@ class _MateriPageState extends State<MateriPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: BabCard(
                         bab: bab,
-                        onTap: () => _bukaDetail(bab.id),
+                        onTap: () => _bukaDetail(bab),
                       ),
                     ),
                   ),

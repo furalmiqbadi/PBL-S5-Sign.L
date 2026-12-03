@@ -1585,6 +1585,17 @@ void _buka(BuildContext context, String title, Widget child) {
 // TAMBAHAN (kode di atas tidak diubah)
 // ---------------------------------------------------------------------------
 
+/// Membuka daftar bagian satu materi dari halaman lain (mis. tab Materi yang
+/// menampilkan ringkasan progres). Alurnya sama dengan mengetuk kartu materi:
+/// bagian -> pelajaran -> pemutar dengan tes foto.
+void bukaBagianMateri(
+  BuildContext context, {
+  required String materiId,
+  required String judul,
+}) {
+  _buka(context, judul, _Submateri(materiId: materiId, admin: false));
+}
+
 /// Bab tujuan "lanjut belajar": bab pertama yang belum selesai, hanya pada
 /// materi terbit dan hanya bab yang punya pelajaran.
 typedef BabLanjut = ({String materiId, Object babId, int selesai, int total});
