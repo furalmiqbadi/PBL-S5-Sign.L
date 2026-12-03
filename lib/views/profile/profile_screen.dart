@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../models/bab_model.dart';
 import '../../models/nama_tampil.dart';
 import '../../models/profil_model.dart';
-import '../../services/materi_service.dart';
 import '../../services/profil_service.dart';
 import '../auth/auth_views.dart' show konfirmasiKeluar;
 import '../edit/edit_profile_screen.dart';
+import '../home/katalog_materi_page.dart' show progresBelajarBerubah;
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_ui.dart';
@@ -17,7 +17,7 @@ import '../widgets/user_avatar.dart';
 /// Halaman Profil pengguna: identitas, statistik belajar, dan progres modul.
 ///
 /// Semua angka diambil dari Supabase: profil dari tabel `profiles` dan
-/// progres modul dari `progres_materi`/`hasil_kuis` lewat [MateriService].
+/// progres modul dari `materi`, `bab_materi`, dan `progres_bab`.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -27,10 +27,9 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final ProfilService _profilService = ProfilService();
-  final MateriService _materiService = MateriService();
 
   ProfilPengguna? _profil;
-  List<Bab> _bab = const [];
+  List<_ModulProgres> _modul = const [];
   bool _loading = true;
   String? _error;
 
@@ -38,17 +37,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     ProfilService.perubahan.addListener(_saatProfilBerubah);
+    progresBelajarBerubah.addListener(_saatProgresBerubah);
     _muat();
   }
 
   @override
   void dispose() {
     ProfilService.perubahan.removeListener(_saatProfilBerubah);
+    progresBelajarBerubah.removeListener(_saatProgresBerubah);
     super.dispose();
   }
 
   void _saatProfilBerubah() {
     if (mounted) _muat(force: true);
+  }
+
+  void _saatProgresBerubah() {
+    if (mounted) _muat(force: true);
+  }
+
+  /// Progres tiap materi = jumlah bab selesai dibagi jumlah seluruh bab.
+  /// Sumbernya sama dengan penguncian bab di katalog materi.
+  Future<List<_ModulProgres>> _muatModul() async {
+    final client = Supabase.instance.client;
+    final materi = await client
+        .from('materi')
+        .select('id, judul')
+        .eq('is_published', true)
+        .order('urutan', ascending: true);
+    final babs = await client.from('bab_materi').select('id, materi_id');
+
+    final userId = client.auth.currentUser?.id;
+    var selesai = <String>{};
+    if (userId != null) {
+      final progres = await client
+          .from('progres_bab')
+          .select('bab_id')
+          .eq('user_id', userId);
+      selesai = progres.map<String>((r) => r['bab_id'].toString()).toSet();
+    }
+
+    return [
+      for (var i = 0; i < materi.length; i++)
+        () {
+          final milik = babs.where(
+            (b) => b['materi_id'].toString() == materi[i]['id'].toString(),
+          );
+          final judul = (materi[i]['judul'] as String?)?.trim() ?? '';
+          return _ModulProgres(
+            nomor: '${i + 1}',
+            judul: judul.isEmpty ? 'Tanpa judul' : judul,
+            totalBab: milik.length,
+            babSelesai: milik
+                .where((b) => selesai.contains(b['id'].toString()))
+                .length,
+          );
+        }(),
+    ];
   }
 
   Future<void> _muat({bool force = false}) async {
@@ -59,15 +104,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       });
     }
     try {
-      // Profil dari cache & daftar bab diambil paralel agar tab Profil cepat.
+      // Profil dari cache & progres modul diambil paralel agar tab Profil cepat.
       final profilFuture = _profilService.profilSaya(force: force);
-      final babFuture = _materiService.fetchBabList();
-      final profil = await profilFuture;
-      final bab = await babFuture;
+      final modulFuture = _muatModul();
+      final hasil = await Future.wait<Object?>([profilFuture, modulFuture]);
+      final profil = hasil[0] as ProfilPengguna?;
+      final modul = hasil[1] as List<_ModulProgres>;
       if (!mounted) return;
       setState(() {
         _profil = profil;
-        _bab = bab;
+        _modul = modul;
         _loading = false;
         _error = null;
       });
@@ -147,7 +193,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        '${_bab.length} Modul',
+                        '${_modul.length} Modul',
                         style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -157,7 +203,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  if (_bab.isEmpty)
+                  if (_modul.isEmpty)
                     _buildPesan(
                       icon: Icons.menu_book_outlined,
                       title: 'Belum ada modul',
@@ -165,10 +211,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           'menambahkannya.',
                     )
                   else
-                    ..._bab.map(
-                      (bab) => Padding(
+                    ..._modul.map(
+                      (modul) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: _buildModuleCard(bab),
+                        child: _buildModuleCard(modul),
                       ),
                     ),
                   const SizedBox(height: 24),
@@ -429,15 +475,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildModuleCard(Bab bab) {
-    final percent = (bab.progress * 100).round();
-    final selesai = bab.isCompleted;
+  Widget _buildModuleCard(_ModulProgres modul) {
+    final percent = (modul.progres * 100).round();
+    final selesai = modul.selesai;
     final color = selesai ? AppColors.secondary : AppColors.primary;
     final bg = selesai ? AppColors.purpleSoft : AppColors.pinkSoft;
-    final subtitle = bab.hasLetterPractice
-        ? '${bab.totalMateri} huruf • ${bab.progressText}'
-        : '${bab.kuisSelesai}/${bab.kuisTotal} kuis • '
-            '${bab.isInProgress ? 'Sedang berjalan' : 'Siap dimulai'}';
+    final subtitle = modul.totalBab == 0
+        ? 'Belum ada bab'
+        : '${modul.babSelesai}/${modul.totalBab} bab selesai';
 
     return AppCard(
       padding: const EdgeInsets.all(18),
@@ -455,7 +500,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  bab.number,
+                  modul.nomor,
                   style: AppTextStyles.titleSmall.copyWith(
                     fontWeight: FontWeight.w900,
                     color: color,
@@ -468,7 +513,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      bab.title,
+                      modul.judul,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.titleSmall.copyWith(
@@ -499,7 +544,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
-              value: bab.progress,
+              value: modul.progres,
               minHeight: 6,
               backgroundColor: AppColors.surfaceMuted,
               valueColor: AlwaysStoppedAnimation<Color>(color),
@@ -545,4 +590,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
+}
+
+/// Ringkasan progres satu materi untuk tab Profil.
+class _ModulProgres {
+  const _ModulProgres({
+    required this.nomor,
+    required this.judul,
+    required this.totalBab,
+    required this.babSelesai,
+  });
+
+  final String nomor;
+  final String judul;
+  final int totalBab;
+  final int babSelesai;
+
+  double get progres => totalBab == 0 ? 0 : babSelesai / totalBab;
+  bool get selesai => totalBab > 0 && babSelesai == totalBab;
 }

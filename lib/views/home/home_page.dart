@@ -153,8 +153,14 @@ class _HomePageState extends State<HomePage> {
           if (selesai.contains(milik[i]['id'].toString())) continue;
           final isi = await client
               .from('isi_materi')
-              .select('id')
-              .eq('bab_id', milik[i]['id']);
+              .select('id, gambar_url')
+              .eq('bab_id', milik[i]['id'])
+              .order('urutan', ascending: true);
+          // Ambil gambar pertama yang tersedia di bab ini.
+          final daftarGambar = isi
+              .map((r) => r['gambar_url'] as String?)
+              .whereType<String>()
+              .where((url) => url.isNotEmpty);
           return _LanjutInfo(
             judul: judulDari(milik[i]),
             keterangan:
@@ -162,6 +168,7 @@ class _HomePageState extends State<HomePage> {
                 ' \u2022 ${isi.length} gestur',
             progres: milik.isEmpty ? 0 : jumlahSelesai / milik.length,
             semuaSelesai: false,
+            gambar: daftarGambar.isEmpty ? null : daftarGambar.first,
           );
         }
       }
@@ -383,6 +390,7 @@ class _HomePageState extends State<HomePage> {
     if (info == null) {
       return const AppCard(child: Text('Belum ada materi yang tersedia.'));
     }
+    final gambar = info.gambar;
     return AppCard(
       padding: const EdgeInsets.all(16),
       borderRadius: AppRadii.md,
@@ -390,6 +398,7 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(info.judul, style: AppTextStyles.titleLarge),
+          const SizedBox(height: 8),
           if (gambar != null && gambar.isNotEmpty)
             Image(
               image: gambarJaringan(gambar),
@@ -408,7 +417,6 @@ class _HomePageState extends State<HomePage> {
                     ),
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),
-          Text(bab.title, style: AppTextStyles.titleLarge),
           const SizedBox(height: 4),
           Text(info.keterangan, style: AppTextStyles.bodySmall),
           const SizedBox(height: 10),
@@ -834,10 +842,12 @@ class _LanjutInfo {
     required this.keterangan,
     required this.progres,
     required this.semuaSelesai,
+    this.gambar,
   });
 
   final String judul;
   final String keterangan;
   final double progres;
   final bool semuaSelesai;
+  final String? gambar;
 }
