@@ -9,7 +9,6 @@ import '../../models/profil_model.dart';
 import '../../services/materi_service.dart';
 import '../../services/post_service.dart';
 import '../../services/profil_service.dart';
-import '../camera/camera_screen.dart';
 import '../chat/chat_list_view.dart';
 import '../komunitas/komunitas_page.dart';
 import '../notification/notification_view.dart';
@@ -23,7 +22,6 @@ import '../widgets/materi_gambar_view.dart';
 import '../widgets/user_avatar.dart';
 // Sesuaikan path bila katalog_materi_page.dart ada di folder lain.
 import 'katalog_materi_page.dart';
-import 'kuis_page.dart';
 
 /// Halaman Beranda: sapaan, statistik belajar, lanjut belajar, ringkasan
 /// komunitas, dan papan peringkat.
@@ -297,10 +295,6 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 8),
                 _buildContinueLearningCard(),
                 const SizedBox(height: 20),
-                Text('Latihan', style: AppTextStyles.titleLarge),
-                const SizedBox(height: 8),
-                _buildPracticeCard(),
-                const SizedBox(height: 20),
                 Text('Progres kamu', style: AppTextStyles.titleLarge),
                 const SizedBox(height: 8),
                 _buildStatsBar(),
@@ -462,41 +456,6 @@ class _HomePageState extends State<HomePage> {
           FilledButton(
             onPressed: _continueLearning,
             child: Text(info.semuaSelesai ? 'Ulangi materi' : 'Lanjut belajar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPracticeCard() {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      borderRadius: AppRadii.md,
-      child: Column(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.videocam_outlined),
-            title: const Text('Latihan kamera'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const CameraScreen())),
-          ),
-          const Divider(indent: 16, endIndent: 16),
-          ListTile(
-            leading: const Icon(Icons.assignment_outlined),
-            title: const Text('Kuis'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap:
-                widget.onOpenQuiz ??
-                () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          const Scaffold(body: SafeArea(child: KuisPage())),
-                    ),
-                  );
-                  if (mounted) _muat(force: true);
-                },
           ),
         ],
       ),

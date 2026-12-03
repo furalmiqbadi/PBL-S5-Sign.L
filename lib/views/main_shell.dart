@@ -11,7 +11,6 @@ import 'chat/chat_list_view.dart';
 import 'friend/friend_page.dart';
 import 'home/home_page.dart';
 import 'home/kuis_page.dart';
-import 'home/katalog_materi_page.dart';
 import 'home/materi_page.dart';
 import 'komunitas/komunitas_page.dart';
 import 'profile/profile_screen.dart';
@@ -135,7 +134,7 @@ class _MainShellState extends State<MainShell> {
       ),
       const _HeaderPage(
         header: MateriHeader(),
-        body: KatalogMateriPage(daftarLama: MateriPage()),
+        body: MateriPage(),
       ),
       _HeaderPage(
         header: Consumer2<ChatController, FriendController>(

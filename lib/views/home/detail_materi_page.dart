@@ -9,6 +9,7 @@ import '../camera/camera_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_background.dart';
+import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/detail_header.dart';
 import '../widgets/materi_gambar_view.dart';
@@ -107,7 +108,12 @@ class _DetailMateriPageState extends State<DetailMateriPage> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        AppBottomNavBar.reservedSpace(context) + 16,
+      ),
       children: [
         _buildRingkasan(bab),
         if (_controller.bagian.isNotEmpty) ...[
@@ -311,7 +317,7 @@ class _DetailMateriPageState extends State<DetailMateriPage> {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildInfoColumn(
-                  bab.hasLetterPractice ? 'Total Huruf' : 'Total Kuis',
+                  'Total ${bab.metaUnit}',
                   '${bab.totalMateri}',
                   AppColors.textPrimary,
                 ),

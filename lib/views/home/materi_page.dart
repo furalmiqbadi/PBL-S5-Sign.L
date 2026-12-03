@@ -57,6 +57,11 @@ class _MateriPageState extends State<MateriPage> {
 
         final babList = _controller.filteredBabList;
         final currentBab = _controller.currentBab;
+        // Materi yang sedang berjalan sudah tampil di kartu fokus, jadi tidak
+        // diulang lagi di daftar bawah.
+        final sisaBab = babList
+            .where((b) => currentBab == null || b.id != currentBab.id)
+            .toList();
 
         return RefreshIndicator(
           onRefresh: () => _controller.load(force: true),
@@ -96,16 +101,19 @@ class _MateriPageState extends State<MateriPage> {
                   ),
                   const SizedBox(height: 24),
                 ],
-                if (babList.isEmpty)
-                  _buildPesan(
-                    icon: Icons.filter_alt_off_rounded,
-                    title: 'Tidak ada bab',
-                    message: 'Belum ada bab yang cocok dengan filter ini.',
-                    onRetry: () => _controller.setFilter(FilterType.all),
-                    retryLabel: 'Tampilkan semua',
-                  )
+                if (sisaBab.isEmpty)
+                  if (currentBab == null)
+                    _buildPesan(
+                      icon: Icons.filter_alt_off_rounded,
+                      title: 'Tidak ada bab',
+                      message: 'Belum ada bab yang cocok dengan filter ini.',
+                      onRetry: () => _controller.setFilter(FilterType.all),
+                      retryLabel: 'Tampilkan semua',
+                    )
+                  else
+                    const SizedBox.shrink()
                 else
-                  ...babList.map(
+                  ...sisaBab.map(
                     (bab) => Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: BabCard(

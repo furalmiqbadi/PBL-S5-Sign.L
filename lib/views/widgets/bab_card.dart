@@ -83,15 +83,6 @@ class BabCard extends StatelessWidget {
                           style: AppTextStyles.labelXSmall
                               .copyWith(color: AppColors.textSecondary),
                         ),
-                        const SizedBox(width: 16),
-                        const Icon(Icons.access_time,
-                            size: 14, color: AppColors.textSecondary),
-                        const SizedBox(width: 4),
-                        Text(
-                          bab.progressText,
-                          style: AppTextStyles.labelXSmall
-                              .copyWith(color: AppColors.textSecondary),
-                        ),
                       ],
                     ),
                   ],
@@ -171,15 +162,6 @@ class BabCard extends StatelessWidget {
                             style: AppTextStyles.labelXSmall
                                 .copyWith(fontWeight: FontWeight.w400),
                           ),
-                          const SizedBox(width: 16),
-                          const Icon(Icons.access_time,
-                              size: 14, color: AppColors.textMuted),
-                          const SizedBox(width: 4),
-                          Text(
-                            bab.progressText,
-                            style: AppTextStyles.labelXSmall
-                                .copyWith(fontWeight: FontWeight.w400),
-                          ),
                         ],
                       ),
                     ],
@@ -250,10 +232,9 @@ class BabCard extends StatelessWidget {
           if (isLocked)
             Container(
               decoration: BoxDecoration(
-                color: AppColors.border.withValues(alpha: 0.60),
+                color: AppColors.border.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Icon(Icons.lock, color: AppColors.textMuted),
             ),
         ],
       ),
