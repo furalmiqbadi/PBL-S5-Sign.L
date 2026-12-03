@@ -42,6 +42,10 @@ android {
             keyPassword = signing.getProperty("keyPassword")
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
+    } else {
+        // Tanpa key.properties APK release tidak ditandatangani dan Android menolak
+        // memasangnya ("App not installed"). Pakai debug key agar bisa dites.
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
     }
 }
 
