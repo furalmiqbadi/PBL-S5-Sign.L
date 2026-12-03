@@ -515,6 +515,91 @@ class _CameraScreenState extends State<CameraScreen> {
     );
   }
 
+  /// Gambar contoh isyarat target. Urutan sumber: foto pelajaran, aset
+  /// bawaan, lalu huruf saja bila keduanya tidak ada. Ketuk untuk memperbesar.
+  Widget _buildContoh() {
+    String? url;
+    for (final b in widget.bagian) {
+      if (b.huruf?.toUpperCase() == widget.huruf.toUpperCase() && b.adaFoto) {
+        url = b.fotoUrl;
+        break;
+      }
+    }
+    final ImageProvider gambar = url != null
+        ? gambarJaringan(url)
+        : AssetImage(gesturAssetPath(widget.huruf));
+
+    Widget cadangan() => Container(
+          color: AppColors.pinkSoft,
+          alignment: Alignment.center,
+          child: Text(
+            widget.huruf,
+            style:
+                AppTextStyles.headlineSmall.copyWith(color: AppColors.primary),
+          ),
+        );
+
+    return Semantics(
+      button: true,
+      label: 'Perbesar contoh isyarat ${widget.huruf}',
+      child: GestureDetector(
+        onTap: () => _perbesarContoh(gambar),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          child: SizedBox(
+            width: 96,
+            height: 96,
+            child: ColoredBox(
+              color: Colors.white,
+              child: Image(
+                image: gambar,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => cadangan(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _perbesarContoh(ImageProvider gambar) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Contoh huruf ${widget.huruf}',
+                  style: AppTextStyles.titleMedium),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 320,
+                width: double.infinity,
+                child: InteractiveViewer(
+                  child: Image(
+                    image: gambar,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Text('Belum ada gambar contoh.'),
+                    ),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Tutup'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPanel() {
     final hasil = _hasil;
     final cocok = hasil != null && hasil.huruf == widget.huruf.toUpperCase();
@@ -547,26 +632,7 @@ class _CameraScreenState extends State<CameraScreen> {
         children: [
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-                child: Image.asset(
-                  gesturAssetPath(widget.huruf),
-                  width: 56,
-                  height: 56,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    color: AppColors.pinkSoft,
-                    child: Text(
-                      widget.huruf,
-                      style: AppTextStyles.headlineSmall
-                          .copyWith(color: AppColors.primary),
-                    ),
-                  ),
-                ),
-              ),
+              _buildContoh(),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

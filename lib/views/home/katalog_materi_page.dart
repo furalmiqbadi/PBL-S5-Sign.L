@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,6 +16,9 @@ import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav_bar.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/materi_gambar_view.dart';
+
+/// Dinaikkan setiap kali bab selesai, agar halaman lain memuat ulang progres.
+final ValueNotifier<int> progresBelajarBerubah = ValueNotifier<int>(0);
 
 /// Materi utama, submateri, lalu pelajaran dari skema Sign.L.
 class KatalogMateriPage extends StatefulWidget {
@@ -571,6 +575,18 @@ Future<bool> _tandaiBabSelesai(Object babId) async {
   }
 }
 
+/// Target deteksi sebuah pelajaran: kolom `huruf`, atau bila kosong diambil
+/// dari judul berbentuk "A", "Huruf A", atau "Isyarat A".
+String? _hurufDari(Map<String, dynamic> row) {
+  final huruf = (row['huruf'] as String?)?.trim().toUpperCase() ?? '';
+  if (huruf.isNotEmpty) return huruf;
+  final cocok = RegExp(
+    r'^(?:(?:huruf|angka|isyarat)\s+)?([a-z0-9])$',
+    caseSensitive: false,
+  ).firstMatch((row['judul'] as String?)?.trim() ?? '');
+  return cocok?.group(1)?.toUpperCase();
+}
+
 /// Pemutar latihan: gambar, instruksi, progress bar, dan tombol
 /// Sebelumnya / Coba Foto / Lanjut.
 class _PemutarLatihan extends StatefulWidget {
@@ -597,10 +613,7 @@ class _PemutarLatihanState extends State<_PemutarLatihan> {
   bool get _pertama => _index == 0;
   bool get _terakhir => _index == widget.rows.length - 1;
 
-  String? get _huruf {
-    final h = (_row['huruf'] as String?)?.trim().toUpperCase();
-    return (h == null || h.isEmpty) ? null : h;
-  }
+  String? get _huruf => _hurufDari(_row);
 
   List<MateriBagian> get _bagian => [
     for (var i = 0; i < widget.rows.length; i++)
@@ -611,7 +624,7 @@ class _PemutarLatihanState extends State<_PemutarLatihan> {
         'isi': widget.rows[i]['deskripsi'],
         'foto_url': widget.rows[i]['gambar_url'],
         'video_url': widget.rows[i]['video_url'],
-        'huruf': widget.rows[i]['huruf'],
+        'huruf': _hurufDari(widget.rows[i]),
       }),
   ];
 
@@ -635,6 +648,7 @@ class _PemutarLatihanState extends State<_PemutarLatihan> {
     });
     await _simpanProgresBab(widget.materiId, widget.babId);
     final babTersimpan = await _tandaiBabSelesai(widget.babId);
+    if (babTersimpan) progresBelajarBerubah.value++;
     if (!mounted) return;
     setState(() {
       _menyimpan = false;
@@ -1027,6 +1041,8 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
 
   @override
   Widget build(BuildContext context) {
+    final gambar = widget.row['gambar_url'] as String?;
+
     return Scaffold(
       appBar: AppBar(title: Text(_baru ? 'Tambah pelajaran' : 'Edit pelajaran')),
       body: SafeArea(
