@@ -12,14 +12,15 @@ Status: **Diterapkan**. Arah Soft UI sudah menjadi tema utama aplikasi; dokumen 
 ## 2. Token desain (didefinisikan sekali, dipakai ulang)
 | Token | Nilai | Catatan |
 |---|---|---|
-| `primary` | `#0062EE` | aksen utama; kontras putih ~5.3:1 |
+| `primary` | `#174FAD` | aksen utama; kontras putih ~5.9:1 |
 | `pinkSoft` / `pinkSofter` | `#E6F0FF` / `#F3F8FF` | latar ikon, chip aktif, lintasan progres |
-| `secondary` / `purpleSoft` | `#0BB59E` / `#DDF6F1` | toska; tint kategori, tidak untuk teks kecil |
-| `tertiary` / `orangeSoft` | `#F59E0B` / `#FFF1D6` | kuning (streak, bintang); **bukan** teks di atas putih (kontras rendah) |
-| `brandGradient` | biru `#0062EE` ke toska `#0BB59E` | hanya tombol tengah navbar dan kotak logo merek |
-| `bg` / `surface` | `#FFFFFF` | latar layar dan kartu; kartu dipisahkan dengan bayangan |
+| `secondary` / `purpleSoft` | `#087A6B` / `#DDF6F1` | toska; tint kategori, tidak untuk teks kecil |
+| `tertiary` / `orangeSoft` | `#976300` / `#FFF1D6` | kuning-amber (streak, bintang); **bukan** teks di atas putih (kontras rendah) |
+| `info` / `infoSoft` | `#075985` / `#E0F2FE` | panduan kamera AI; dipilih agar kontras >= 7:1 |
+| `brandGradient` | biru `#174FAD` ke toska `#087A6B` | hanya tombol tengah navbar dan kotak logo merek |
+| `bg` / `surface` | `#F6F7F9` / `#FFFFFF` | latar kanvas sejuk, kartu putih |
 | `fieldFill` | `#F3F6FB` | isi kolom input, chip nonaktif, kartu terkunci |
-| `textPrimary` / `textSecondary` | `#0F172A` / `#5B6676` | kontras teks >= 4.5:1 |
+| `textPrimary` / `textSecondary` | `#0F172A` / `#5B6676` | kontras teks >= 4.5:1; `textMuted` = `textSecondary` |
 | Radius | `AppRadii` 12 / 16 / 20 / 24 / 28 / 999 | input & tombol 16, kartu 24, navbar 28, badge pil 999 |
 | Spasi | 4, 8, 12, 16, 20, 24, 32 | tidak ada angka lepas |
 | Bayangan | `AppShadows` card / soft / floating | tiga level: kartu, kontrol, elemen melayang |

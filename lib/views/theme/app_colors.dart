@@ -35,14 +35,17 @@ class AppColors {
   static const Color orangeSoft = Color(0xFFFFF1D6); // Kuning muda
 
   // --- Aksen tambahan (kamera AI & status) ---
-  static const Color info = Color(0xFF0284C7); // Biru (panduan kamera AI)
+  static const Color info = Color(0xFF075985); // Biru gelap (kontras 7.5:1)
   static const Color infoSoft = Color(0xFFE0F2FE);
   static const Color successSoft = Color(0xFFD1FAE5);
 
   // --- Teks ---
   static const Color textPrimary = Color(0xFF0F172A);
   static const Color textSecondary = Color(0xFF5B6676);
-  static const Color textMuted = Color(0xFF5E6A7A);
+
+  /// Teks paling redup. Disamakan dengan `textSecondary` karena dua nilai
+  /// berbeda 3 poin tidak terlihat bedanya namun menyulitkan audit kontras.
+  static const Color textMuted = textSecondary;
   static const Color textOnPrimary = Color(0xFFFFFFFF);
 
   // --- Status ---

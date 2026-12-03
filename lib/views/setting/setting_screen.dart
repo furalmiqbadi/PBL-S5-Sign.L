@@ -277,18 +277,8 @@ class _SettingScreenState extends State<SettingScreen> {
         ],
       ),
       _Section(
-        title: 'AKUN & KEAMANAN',
+        title: 'AKUN',
         rows: [
-          _Row(
-            child: _NavTile(
-              icon: Icons.lock_outline_rounded,
-              iconColor: AppColors.textPrimary,
-              iconBg: AppColors.fieldFill,
-              title: 'Kata Sandi & Keamanan',
-              subtitle: 'Ubah kata sandi akun',
-              onTap: () => _toast('Halaman ubah kata sandi belum tersedia.'),
-            ),
-          ),
           _Row(
             child: _NavTile(
               icon: Icons.language_rounded,

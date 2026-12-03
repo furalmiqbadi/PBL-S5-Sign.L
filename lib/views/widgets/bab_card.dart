@@ -83,6 +83,15 @@ class BabCard extends StatelessWidget {
                           style: AppTextStyles.labelXSmall
                               .copyWith(color: AppColors.textSecondary),
                         ),
+                        const SizedBox(width: 16),
+                        const Icon(Icons.access_time,
+                            size: 14, color: AppColors.textSecondary),
+                        const SizedBox(width: 4),
+                        Text(
+                          bab.progressText,
+                          style: AppTextStyles.labelXSmall
+                              .copyWith(color: AppColors.textSecondary),
+                        ),
                       ],
                     ),
                   ],
@@ -99,38 +108,87 @@ class BabCard extends StatelessWidget {
     );
   }
 
-  /// Materi terkunci diringkas jadi satu baris: judul + prasyarat. Thumbnail,
-  /// nomor, deskripsi, dan meta dihilangkan agar materi yang bisa dibuka
-  /// menonjol.
   Widget _buildLockedCard() {
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      color: AppColors.surfaceMuted,
-      shadows: null,
-      child: Row(
-        children: [
-          const Icon(Icons.lock_outline_rounded,
-              size: 18, color: AppColors.textMuted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Opacity(
+      opacity: 0.85,
+      child: AppCard(
+        padding: const EdgeInsets.all(18),
+        color: AppColors.surfaceTonal,
+        shadows: null,
+        child: Column(
+          children: [
+            Row(
               children: [
-                Text(
-                  bab.title,
-                  style: AppTextStyles.titleMedium
-                      .copyWith(color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Selesaikan materi sebelumnya',
-                  style: AppTextStyles.labelXSmall
-                      .copyWith(color: AppColors.textMuted),
+                _buildNumberBadge(bab.number, false),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.lock,
+                              size: 12, color: AppColors.textMuted),
+                          const SizedBox(width: 4),
+                          Text(
+                            bab.subtitle,
+                            style: AppTextStyles.labelXSmall,
+                          ),
+                        ],
+                      ),
+                      Text(
+                        bab.title,
+                        style: AppTextStyles.titleLarge
+                            .copyWith(color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                _buildThumbnail(isLocked: true),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bab.description,
+                        style: AppTextStyles.bodySmall
+                            .copyWith(color: AppColors.textMuted, height: 1.33),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.menu_book,
+                              size: 14, color: AppColors.textMuted),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${bab.totalMateri} ${bab.metaUnit}',
+                            style: AppTextStyles.labelXSmall
+                                .copyWith(fontWeight: FontWeight.w400),
+                          ),
+                          const SizedBox(width: 16),
+                          const Icon(Icons.access_time,
+                              size: 14, color: AppColors.textMuted),
+                          const SizedBox(width: 4),
+                          Text(
+                            bab.progressText,
+                            style: AppTextStyles.labelXSmall
+                                .copyWith(fontWeight: FontWeight.w400),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -192,9 +250,10 @@ class BabCard extends StatelessWidget {
           if (isLocked)
             Container(
               decoration: BoxDecoration(
-                color: AppColors.border.withValues(alpha: 0.55),
+                color: AppColors.border.withValues(alpha: 0.60),
                 borderRadius: BorderRadius.circular(16),
               ),
+              child: const Icon(Icons.lock, color: AppColors.textMuted),
             ),
         ],
       ),
