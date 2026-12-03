@@ -34,6 +34,9 @@ class Bab {
   /// Jumlah kuis materi ini yang sudah dikerjakan pengguna.
   final int kuisSelesai;
 
+  /// Jumlah submateri (bab) yang punya pelajaran. `0` untuk materi lama.
+  final int babTotal;
+
   final BabStatus status;
 
   /// URL gambar materi (opsional).
@@ -57,6 +60,7 @@ class Bab {
     required this.status,
     this.kuisTotal = 0,
     this.kuisSelesai = 0,
+    this.babTotal = 0,
     this.gambarUrl,
     this.videoUrl,
     this.kameraHuruf,
@@ -152,6 +156,7 @@ class Bab {
       metaUnit: pakaiBab ? 'Bab' : (isAlphabet ? 'Huruf' : 'Kuis'),
       kuisTotal: kuisCount,
       kuisSelesai: kuisSelesai.clamp(0, kuisCount),
+      babTotal: babsTotal,
       status: status,
       gambarUrl: (gambar == null || gambar.isEmpty) ? null : gambar,
       videoUrl: (video == null || video.isEmpty) ? null : video,

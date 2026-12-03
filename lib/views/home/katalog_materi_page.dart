@@ -251,16 +251,24 @@ class _DaftarBabState extends State<_DaftarBab> {
       future: _data,
       builder: (context, snapshot) {
         final data = snapshot.data;
-        // Hanya bab yang punya pelajaran yang bisa dibuka/diselesaikan.
         final tampil = data == null
             ? const <Map<String, dynamic>>[]
-            : data.babs
-                  .where(
-                    (b) => data.isi.any(
-                      (r) => r['bab_id'].toString() == b['id'].toString(),
-                    ),
-                  )
-                  .toList();
+            : data.babs;
+
+        // Bagian terbuka bila semua bagian berisi sebelumnya sudah selesai.
+        // Bagian kosong tidak mengunci apa pun.
+        final bolehBuka = <String, bool>{};
+        var rantaiTerbuka = true;
+        if (data != null) {
+          for (final b in tampil) {
+            final id = b['id'].toString();
+            final adaIsi = data.isi.any(
+              (r) => r['bab_id'].toString() == id,
+            );
+            bolehBuka[id] = rantaiTerbuka && adaIsi;
+            if (adaIsi && !data.selesai.contains(id)) rantaiTerbuka = false;
+          }
+        }
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -326,8 +334,9 @@ class _DaftarBabState extends State<_DaftarBab> {
                   ),
                 )
               else
-                // Bab tanpa pelajaran disembunyikan: bab itu tidak bisa
-                // diselesaikan, jadi tidak boleh ikut mengunci bab berikutnya.
+                // Semua bagian ditampilkan agar strukturnya sama dengan admin.
+                // Bagian tanpa pelajaran ditandai "Belum ada pelajaran" dan
+                // tidak mengunci bagian berikutnya.
                 for (var i = 0; i < tampil.length; i++)
                   Builder(
                     builder: (_) {
@@ -336,23 +345,16 @@ class _DaftarBabState extends State<_DaftarBab> {
                       final isiBab = data.isi
                           .where((r) => r['bab_id'].toString() == id)
                           .toList();
-
-                      // Bab pertama terbuka.
-                      // Bab berikutnya terbuka jika bab sebelumnya selesai.
-                      final terbuka =
-                          i == 0 ||
-                          data.selesai.contains(
-                            tampil[i - 1]['id'].toString(),
-                          );
-
+                      final kosong = isiBab.isEmpty;
                       final sudahSelesai = data.selesai.contains(id);
 
                       return _BabTile(
                         nomor: i + 1,
                         title: _judul(bab),
                         jumlah: isiBab.length,
-                        terbuka: terbuka,
+                        terbuka: bolehBuka[id] ?? false,
                         selesai: sudahSelesai,
+                        kosong: kosong,
                         onTap: () => _mulai(bab, isiBab),
                       );
                     },
@@ -372,6 +374,7 @@ class _BabTile extends StatelessWidget {
     required this.jumlah,
     required this.terbuka,
     required this.selesai,
+    required this.kosong,
     required this.onTap,
   });
 
@@ -380,83 +383,92 @@ class _BabTile extends StatelessWidget {
   final int jumlah;
   final bool terbuka;
   final bool selesai;
+  final bool kosong;
   final VoidCallback onTap;
+
+  String get _keterangan {
+    if (selesai) return 'Selesai dipelajari';
+    if (kosong) return 'Belum ada pelajaran';
+    if (terbuka) return '$jumlah gestur';
+    return 'Terkunci';
+  }
+
+  IconData get _ikonAkhir {
+    if (selesai) return Icons.check_circle_outline;
+    if (kosong) return Icons.hourglass_empty_rounded;
+    if (terbuka) return Icons.chevron_right;
+    return Icons.lock_outline;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: terbuka
-            ? scheme.surface
-            : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        elevation: terbuka ? 2 : 0,
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.md),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: terbuka ? onTap : null,
-          child: Padding(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          onTap: kosong ? null : onTap,
+          child: Container(
             padding: const EdgeInsets.symmetric(
               horizontal: 16,
-              vertical: 16,
+              vertical: 14,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(
+                color: terbuka
+                    ? AppColors.primary.withValues(alpha: 0.35)
+                    : AppColors.border,
+              ),
             ),
             child: Row(
               children: [
                 CircleAvatar(
-                  radius: 20,
+                  radius: 18,
                   backgroundColor: terbuka
-                      ? scheme.primaryContainer
-                      : scheme.surfaceContainerHighest,
+                      ? AppColors.pinkSoft
+                      : AppColors.surfaceMuted,
                   child: selesai
-                      ? Icon(
-                          Icons.check,
-                          color: scheme.primary,
-                        )
+                      ? const Icon(Icons.check, size: 18, color: AppColors.primary)
                       : Text(
                           '$nomor',
-                          style: TextStyle(
+                          style: AppTextStyles.labelMedium.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: terbuka ? scheme.primary : scheme.outline,
+                            color: terbuka
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
                           ),
                         ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: terbuka ? null : scheme.outline,
+                        style: AppTextStyles.titleSmall.copyWith(
+                          color: terbuka
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        selesai
-                            ? 'Selesai dipelajari'
-                            : terbuka
-                                ? '$jumlah gestur'
-                                : 'Terkunci',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.outline,
+                        _keterangan,
+                        style: AppTextStyles.labelXSmall.copyWith(
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
                 Icon(
-                  selesai
-                      ? Icons.check_circle_outline
-                      : terbuka
-                          ? Icons.chevron_right
-                          : Icons.lock_outline,
-                  color: scheme.outline,
+                  _ikonAkhir,
+                  size: 20,
+                  color: AppColors.textSecondary,
                 ),
               ],
             ),
