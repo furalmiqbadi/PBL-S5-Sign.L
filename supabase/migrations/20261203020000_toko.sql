@@ -33,25 +33,42 @@ create table if not exists public.toko_item (
   deskripsi text not null default '',
   harga integer not null check (harga >= 0),
   ikon text not null default 'storefront',
+  kategori text not null default 'Lainnya',
+  jumlah integer not null default 1 check (jumlah > 0),
   urutan integer not null default 0,
   aktif boolean not null default true
 );
 
-insert into public.toko_item (kode, nama, deskripsi, harga, ikon, urutan)
+-- Untuk basis data yang sudah punya tabel versi awal.
+alter table public.toko_item
+  add column if not exists kategori text not null default 'Lainnya',
+  add column if not exists jumlah integer not null default 1;
+
+insert into public.toko_item
+  (kode, nama, deskripsi, harga, ikon, kategori, jumlah, urutan)
 values
   ('freeze_streak', 'Bekukan Streak',
-   'Lindungi streak sekali saat kamu bolos sehari.', 50, 'ac_unit', 1),
+   'Simpan streak sekali saat kamu absen sehari.', 50, 'ac_unit',
+   'Streak', 1, 1),
+  ('freeze_streak_3', 'Paket Bekukan ×3',
+   'Tiga pelindung streak sekaligus, hemat 30 poin.', 120, 'ac_unit',
+   'Streak', 3, 2),
   ('pulihkan_streak', 'Pulihkan Streak',
-   'Kembalikan streak ke angka tertinggi yang pernah kamu capai.', 80,
-   'restore', 2),
+   'Kembalikan streak ke rekor tertinggi yang pernah kamu capai.', 80,
+   'restore', 'Streak', 1, 3),
   ('buka_materi', 'Buka Materi Terkunci',
-   'Buka satu materi yang masih terkunci tanpa menunggu materi sebelumnya.', 120,
-   'lock_open', 3)
+   'Lewati satu prasyarat dan mulai bab yang masih terkunci.', 120,
+   'lock_open', 'Materi', 1, 4),
+  ('buka_materi_3', 'Paket Buka ×3',
+   'Tiga kunci materi sekaligus, hemat 60 poin.', 300, 'lock_open',
+   'Materi', 3, 5)
 on conflict (kode) do update set
   nama = excluded.nama,
   deskripsi = excluded.deskripsi,
   harga = excluded.harga,
   ikon = excluded.ikon,
+  kategori = excluded.kategori,
+  jumlah = excluded.jumlah,
   urutan = excluded.urutan;
 
 -- Riwayat pembelian.
@@ -86,6 +103,7 @@ as $$
 declare
   v_user uuid := (select auth.uid());
   v_harga integer;
+  v_jumlah integer;
   v_saldo integer;
   v_sisa integer;
 begin
@@ -93,7 +111,7 @@ begin
     raise exception 'Kamu harus masuk dulu.';
   end if;
 
-  select harga into v_harga
+  select harga, jumlah into v_harga, v_jumlah
   from public.toko_item
   where kode = p_kode and aktif;
 
@@ -116,9 +134,9 @@ begin
   update public.profiles
      set points = points - v_harga,
          streak_freeze = streak_freeze
-           + case when p_kode = 'freeze_streak' then 1 else 0 end,
+           + case when p_kode like 'freeze_streak%' then v_jumlah else 0 end,
          buka_materi = buka_materi
-           + case when p_kode = 'buka_materi' then 1 else 0 end,
+           + case when p_kode like 'buka_materi%' then v_jumlah else 0 end,
          streak = case
            when p_kode = 'pulihkan_streak'
              then greatest(streak, streak_tertinggi)

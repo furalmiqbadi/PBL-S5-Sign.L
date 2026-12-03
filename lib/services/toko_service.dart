@@ -9,6 +9,8 @@ class TokoItem {
     required this.deskripsi,
     required this.harga,
     required this.ikon,
+    this.kategori = 'Lainnya',
+    this.jumlah = 1,
   });
 
   final String kode;
@@ -16,6 +18,10 @@ class TokoItem {
   final String deskripsi;
   final int harga;
   final String ikon;
+  final String kategori;
+
+  /// Banyaknya efek yang didapat dari satu pembelian (mis. paket ×3).
+  final int jumlah;
 
   factory TokoItem.fromRow(Map<String, dynamic> row) => TokoItem(
         kode: row['kode'].toString(),
@@ -23,6 +29,8 @@ class TokoItem {
         deskripsi: (row['deskripsi'] as String?) ?? '',
         harga: (row['harga'] as num?)?.toInt() ?? 0,
         ikon: (row['ikon'] as String?) ?? 'storefront',
+        kategori: (row['kategori'] as String?) ?? 'Lainnya',
+        jumlah: (row['jumlah'] as num?)?.toInt() ?? 1,
       );
 }
 
@@ -34,7 +42,7 @@ class TokoService {
     try {
       final rows = await _client
           .from('toko_item')
-          .select('kode, nama, deskripsi, harga, ikon')
+          .select()
           .eq('aktif', true)
           .order('urutan', ascending: true);
       return rows.map(TokoItem.fromRow).toList();

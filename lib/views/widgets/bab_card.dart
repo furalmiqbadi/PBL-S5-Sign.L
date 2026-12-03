@@ -20,13 +20,13 @@ class BabCard extends StatelessWidget {
   }
 
   Widget _buildActiveCard() {
-    return AppCard(
+    final highlight = sorot || bab.isInProgress;
+    final card = AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(18),
-      color: sorot || bab.isInProgress ? AppColors.pinkSofter : null,
-      borderColor: sorot || bab.isInProgress
-          ? AppColors.primary.withValues(alpha: 0.45)
-          : AppColors.border,
+      padding: EdgeInsets.fromLTRB(highlight ? 24 : 18, 18, 18, 18),
+      color: highlight ? AppColors.pinkSofter : null,
+      borderColor:
+          highlight ? AppColors.primary.withValues(alpha: 0.35) : AppColors.border,
       child: Column(
         children: [
           Row(
@@ -34,7 +34,7 @@ class BabCard extends StatelessWidget {
               Expanded(
                 child: Row(
                   children: [
-                    _buildNumberBadge(bab.number, bab.isInProgress),
+                    _buildNumberBadge(bab.number, highlight),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -43,7 +43,7 @@ class BabCard extends StatelessWidget {
                           Text(
                             bab.subtitle,
                             style: AppTextStyles.labelXSmall.copyWith(
-                              color: bab.isInProgress
+                              color: highlight
                                   ? AppColors.primary
                                   : AppColors.textSecondary,
                               letterSpacing: 0.4,
@@ -60,13 +60,13 @@ class BabCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _buildProgressBadge(),
+              _buildProgressBadge(highlight),
             ],
           ),
           const SizedBox(height: 16),
           Row(
             children: [
-              _buildThumbnail(),
+              _buildThumbnail(highlight: highlight),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -105,12 +105,31 @@ class BabCard extends StatelessWidget {
               ),
             ],
           ),
-          if (bab.isInProgress) ...[
+          if (highlight) ...[
             const SizedBox(height: 16),
             _buildProgressBar(),
           ],
         ],
       ),
+    );
+    if (!highlight) return card;
+    // Aksen tepi kiri: penanda "sedang berlangsung" tanpa menambah warna baru.
+    return Stack(
+      children: [
+        card,
+        Positioned(
+          left: 0,
+          top: 16,
+          bottom: 16,
+          child: Container(
+            width: 4,
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.horizontal(right: Radius.circular(4)),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -207,41 +226,62 @@ class BabCard extends StatelessWidget {
       height: 28,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isActive ? AppColors.pinkSoft : AppColors.border,
+        color: isActive ? AppColors.primary : AppColors.border,
         shape: BoxShape.circle,
       ),
       child: Text(
         number,
-        style: AppTextStyles.labelMedium.copyWith(fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-
-  Widget _buildProgressBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bab.isInProgress ? AppColors.pinkSoft : AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(9999),
-      ),
-      child: Text(
-        bab.isInProgress ? '${(bab.progress * 100).toInt()}%' : 'Baru',
-        style: AppTextStyles.labelXSmall.copyWith(
-          color: bab.isInProgress
-              ? AppColors.textPrimary
-              : AppColors.textSecondary,
+        style: AppTextStyles.labelMedium.copyWith(
+          color: isActive ? AppColors.textOnPrimary : AppColors.textPrimary,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
   }
 
-  Widget _buildThumbnail({bool isLocked = false}) {
+  Widget _buildProgressBadge(bool highlight) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: highlight ? AppColors.pinkSoft : AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(9999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (highlight) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            bab.isInProgress ? '${(bab.progress * 100).toInt()}%' : 'Baru',
+            style: AppTextStyles.labelXSmall.copyWith(
+              color: highlight ? AppColors.primary : AppColors.textSecondary,
+              fontWeight: highlight ? FontWeight.w700 : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThumbnail({bool isLocked = false, bool highlight = false}) {
     return Container(
       width: 80,
       height: 80,
       decoration: BoxDecoration(
         color: isLocked ? Colors.white : AppColors.fieldFill,
         borderRadius: BorderRadius.circular(16),
+        border: highlight
+            ? Border.all(color: AppColors.primary, width: 2)
+            : null,
       ),
       child: Stack(
         fit: StackFit.expand,

@@ -89,12 +89,12 @@ class _TokoPageState extends State<TokoPage> {
     }
   }
 
-  IconData _ikon(String kode) => switch (kode) {
-    'freeze_streak' => Icons.ac_unit_rounded,
-    'pulihkan_streak' => Icons.restore_rounded,
-    'buka_materi' => Icons.lock_open_rounded,
-    _ => Icons.storefront_rounded,
-  };
+  IconData _ikon(String kode) {
+    if (kode.startsWith('freeze_streak')) return Icons.ac_unit_rounded;
+    if (kode.startsWith('buka_materi')) return Icons.lock_open_rounded;
+    if (kode == 'pulihkan_streak') return Icons.restore_rounded;
+    return Icons.storefront_rounded;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +154,7 @@ class _TokoPageState extends State<TokoPage> {
           const SizedBox(height: 20),
           Text('Item tersedia', style: AppTextStyles.titleLarge),
           const SizedBox(height: 8),
-          for (final item in _items) _buildItem(item, poin),
+          ..._buildDaftarItem(poin),
         ],
       ),
     );
@@ -199,9 +199,44 @@ class _TokoPageState extends State<TokoPage> {
     );
   }
 
+  /// Daftar item dikelompokkan per kategori; judul kategori hanya dicetak
+  /// saat nilainya berubah agar daftar tetap ringkas.
+  List<Widget> _buildDaftarItem(int poin) {
+    final hasil = <Widget>[];
+    String? kategori;
+    for (final item in _items) {
+      if (item.kategori != kategori) {
+        kategori = item.kategori;
+        hasil.add(Padding(
+          padding: EdgeInsets.only(top: hasil.isEmpty ? 0 : 14, bottom: 8),
+          child: Text(
+            kategori,
+            style: AppTextStyles.labelMedium.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ));
+      }
+      hasil.add(_buildItem(item, poin));
+    }
+    return hasil;
+  }
+
+  int _dimiliki(TokoItem item) {
+    if (item.kode.startsWith('freeze_streak')) {
+      return _profil?.streakFreeze ?? 0;
+    }
+    if (item.kode.startsWith('buka_materi')) {
+      return _profil?.bukaMateri ?? 0;
+    }
+    return 0;
+  }
+
   Widget _buildItem(TokoItem item, int poin) {
     final cukup = poin >= item.harga;
     final memproses = _membeli == item.kode;
+    final dimiliki = _dimiliki(item);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -225,7 +260,29 @@ class _TokoPageState extends State<TokoPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item.nama, style: AppTextStyles.titleSmall),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(item.nama, style: AppTextStyles.titleSmall),
+                      ),
+                      if (item.jumlah > 1)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.tertiary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(9999),
+                          ),
+                          child: Text(
+                            '×${item.jumlah}',
+                            style: AppTextStyles.labelXSmall.copyWith(
+                              color: AppColors.tertiary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     item.deskripsi,
@@ -244,6 +301,15 @@ class _TokoPageState extends State<TokoPage> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (dimiliki > 0) ...[
+                        const SizedBox(width: 10),
+                        Text(
+                          'Dimiliki $dimiliki',
+                          style: AppTextStyles.labelXSmall.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],

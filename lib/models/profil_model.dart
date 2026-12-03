@@ -12,6 +12,10 @@ class ProfilPengguna {
   final int points;
   final int streak;
 
+  /// Persediaan dari Toko: jumlah pelindung streak dan kunci materi.
+  final int streakFreeze;
+  final int bukaMateri;
+
   /// Kolom tambahan; kosong bila belum tersedia di server.
   final String bio;
   final String phone;
@@ -34,6 +38,8 @@ class ProfilPengguna {
     required this.xp,
     required this.points,
     required this.streak,
+    this.streakFreeze = 0,
+    this.bukaMateri = 0,
     this.bio = '',
     this.phone = '',
     this.level = 1,
@@ -65,6 +71,8 @@ class ProfilPengguna {
       xp: (row['xp'] as num?)?.toInt() ?? 0,
       points: (row['points'] as num?)?.toInt() ?? 0,
       streak: (row['streak'] as num?)?.toInt() ?? 0,
+      streakFreeze: (row['streak_freeze'] as num?)?.toInt() ?? 0,
+      bukaMateri: (row['buka_materi'] as num?)?.toInt() ?? 0,
       bio: (row['bio'] as String?)?.trim() ?? '',
       phone: (row['phone'] as String?)?.trim() ?? '',
       level: (row['level'] as num?)?.toInt() ?? 1,
