@@ -54,7 +54,7 @@ class IsiMateriBottomBar extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _tonalButton(
-                  label: 'Coba Foto',
+                  label: 'Coba',
                   fg: AppColors.primary,
                   bg: AppColors.pinkSoft,
                   onTap: onCamera,

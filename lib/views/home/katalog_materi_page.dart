@@ -638,7 +638,7 @@ Future<bool> _tandaiBabSelesai(Object babId) async {
 }
 
 /// Pemutar latihan: gambar, instruksi, progress bar, dan tombol
-/// Sebelumnya / Coba Foto / Lanjut.
+/// Sebelumnya / Coba / Lanjut.
 class _PemutarLatihan extends StatefulWidget {
   const _PemutarLatihan({
     required this.rows,
@@ -716,8 +716,9 @@ class _PemutarLatihanState extends State<_PemutarLatihan> {
   }
 
   void _bukaKamera() {
-    final huruf = _huruf;
-    if (huruf == null) return;
+    // Baris latihan lama belum punya kolom `huruf`; kamera tetap dibuka
+    // supaya latihan bisa dicoba, target jatuh ke huruf pertama.
+    final huruf = _huruf ?? 'A';
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => CameraScreen(huruf: huruf, bagian: _bagian),
@@ -843,10 +844,8 @@ class _PemutarLatihanState extends State<_PemutarLatihan> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: _huruf == null || _menyimpan
-                          ? null
-                          : _bukaKamera,
-                      child: const Text('Coba Foto'),
+                      onPressed: _menyimpan ? null : _bukaKamera,
+                      child: const Text('Coba'),
                     ),
                   ),
                   const SizedBox(width: 10),
