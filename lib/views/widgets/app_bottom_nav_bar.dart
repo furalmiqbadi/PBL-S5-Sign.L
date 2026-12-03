@@ -4,7 +4,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../models/nama_tampil.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import 'liquid_glass.dart';
 import 'user_avatar.dart';
 
 /// Satu tujuan di navigasi bawah Sign.L.
@@ -84,14 +83,25 @@ class AppBottomNavBar extends StatelessWidget {
       items[2],
       items[3],
     ];
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, _gap, 16, _gap),
-        child: LiquidGlass(
-          tint: AppColors.surface,
-          tintOpacity: 0.88,
-          borderColor: AppColors.border,
+    // Tanpa panel: hanya gradasi tipis dari transparan ke warna latar supaya
+    // konten yang lewat di belakang ikon tetap terbaca.
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.background.withValues(alpha: 0),
+            AppColors.background.withValues(alpha: 0.86),
+            AppColors.background,
+          ],
+          stops: const [0, 0.32, 0.62],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, _gap, 16, _gap),
           child: Material(
             color: Colors.transparent,
             child: SizedBox(
@@ -157,13 +167,13 @@ class AppBottomNavBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 44,
+                width: center ? 44 : (active ? 52 : 32),
                 height: center ? 44 : 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: !center && active ? AppColors.pinkSoft : null,
                   gradient: center ? AppColors.brandGradient : null,
-                  borderRadius: BorderRadius.circular(center ? 22 : 10),
+                  borderRadius: BorderRadius.circular(center ? 22 : 999),
                 ),
                 child: icon,
               ),
