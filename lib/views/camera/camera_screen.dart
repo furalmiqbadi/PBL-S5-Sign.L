@@ -97,7 +97,8 @@ class _CameraScreenState extends State<CameraScreen> {
       if (!mounted) return;
       setState(() {
         _menyiapkan = false;
-        _error = e.description ??
+        _error =
+            e.description ??
             'Kamera tidak bisa dibuka. Periksa izin kamera di pengaturan.';
       });
     } catch (e) {
@@ -181,10 +182,7 @@ class _CameraScreenState extends State<CameraScreen> {
         );
       }
       if (!mounted) return;
-      final hasil = await ml.deteksi(
-        foto.path,
-        target: widget.huruf,
-      );
+      final hasil = await ml.deteksi(foto.path, target: widget.huruf);
       if (!mounted) return;
       setState(() => _hasil = hasil);
       await _tampilkanHasil(hasil);
@@ -211,16 +209,35 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   Future<void> _tampilkanHasil(HasilDeteksi hasil) async {
-    final cocok = hasil.huruf == widget.huruf.toUpperCase();
+    // Di bawah ambang ini model belum cukup yakin; jangan mengklaim huruf
+    // tertentu karena itu sumber keluhan "akurasi jelek" di kamera.
+    const ambangYakin = 0.60;
+    final ragu = hasil.keyakinan < ambangYakin;
+    final cocok = !ragu && hasil.huruf == widget.huruf.toUpperCase();
     final bagian = _bagianUntuk(hasil.huruf);
     await showAppBottomSheet<void>(
       context,
-      title: cocok ? 'Tepat sekali!' : 'Belum cocok',
-      subtitle: cocok
+      title: ragu
+          ? 'Belum yakin'
+          : cocok
+          ? 'Tepat sekali!'
+          : 'Belum cocok',
+      subtitle: ragu
+          ? 'Model hanya ${hasil.persen}% yakin. Posisikan tangan lebih jelas '
+                'dan ulangi.'
+          : cocok
           ? 'Bentuk tanganmu terbaca sebagai huruf ${hasil.huruf}.'
           : 'Terbaca huruf ${hasil.huruf}, targetnya ${widget.huruf}.',
-      icon: cocok ? Icons.check_circle_rounded : Icons.refresh_rounded,
-      iconColor: cocok ? AppColors.success : AppColors.tertiary,
+      icon: ragu
+          ? Icons.help_outline_rounded
+          : cocok
+          ? Icons.check_circle_rounded
+          : Icons.refresh_rounded,
+      iconColor: ragu
+          ? AppColors.tertiary
+          : cocok
+          ? AppColors.success
+          : AppColors.tertiary,
       builder: (sheetContext) => SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -243,8 +260,10 @@ class _CameraScreenState extends State<CameraScreen> {
             Row(
               children: [
                 Expanded(
-                  child:
-                      Text('Keyakinan model', style: AppTextStyles.bodySmall),
+                  child: Text(
+                    'Keyakinan model',
+                    style: AppTextStyles.bodySmall,
+                  ),
                 ),
                 Text('${hasil.persen}%', style: AppTextStyles.titleSmall),
               ],
@@ -343,8 +362,9 @@ class _CameraScreenState extends State<CameraScreen> {
                     'Latihan Kamera',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.headlineSmall
-                        .copyWith(color: Colors.white),
+                    style: AppTextStyles.headlineSmall.copyWith(
+                      color: Colors.white,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -378,8 +398,11 @@ class _CameraScreenState extends State<CameraScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.no_photography_rounded,
-                    size: 32, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.no_photography_rounded,
+                  size: 32,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(height: 12),
                 Text('Kamera tidak aktif', style: AppTextStyles.titleMedium),
                 const SizedBox(height: 6),
@@ -410,8 +433,11 @@ class _CameraScreenState extends State<CameraScreen> {
                       errorBuilder: (_, __, ___) => Container(
                         color: AppColors.surfaceMuted,
                         alignment: Alignment.center,
-                        child: const Icon(Icons.image_not_supported_rounded,
-                            color: AppColors.textMuted, size: 32),
+                        child: const Icon(
+                          Icons.image_not_supported_rounded,
+                          color: AppColors.textMuted,
+                          size: 32,
+                        ),
                       ),
                     ),
             ),
@@ -561,8 +587,9 @@ class _CameraScreenState extends State<CameraScreen> {
                     color: AppColors.pinkSoft,
                     child: Text(
                       widget.huruf,
-                      style: AppTextStyles.headlineSmall
-                          .copyWith(color: AppColors.primary),
+                      style: AppTextStyles.headlineSmall.copyWith(
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ),
@@ -572,8 +599,10 @@ class _CameraScreenState extends State<CameraScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Bentuk huruf ${widget.huruf}',
-                        style: AppTextStyles.titleMedium),
+                    Text(
+                      'Bentuk huruf ${widget.huruf}',
+                      style: AppTextStyles.titleMedium,
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       _foto == null
@@ -755,8 +784,10 @@ class _VideoBagianState extends State<_VideoBagian> {
         height: 90,
         alignment: Alignment.center,
         color: AppColors.surfaceMuted,
-        child:
-            Text('Video tidak dapat diputar', style: AppTextStyles.bodySmall),
+        child: Text(
+          'Video tidak dapat diputar',
+          style: AppTextStyles.bodySmall,
+        ),
       );
     }
     if (video == null) {
@@ -783,8 +814,11 @@ class _VideoBagianState extends State<_VideoBagian> {
             child: VideoPlayer(video),
           ),
           if (!video.value.isPlaying)
-            const Icon(Icons.play_circle_fill_rounded,
-                color: Colors.white, size: 40),
+            const Icon(
+              Icons.play_circle_fill_rounded,
+              color: Colors.white,
+              size: 40,
+            ),
         ],
       ),
     );

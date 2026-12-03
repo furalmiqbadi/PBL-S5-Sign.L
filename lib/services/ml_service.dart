@@ -37,24 +37,33 @@ class MlService {
 
   static final MlService instance = MlService._();
 
+  /// Model lama (gabungan) dipakai sebagai cadangan bila model baru belum ada.
   static const String _pathModel = 'assets/ml/model.tflite';
   static const String _pathLabel = 'assets/ml/labels.txt';
   static const String _pathModelAlfabet = 'assets/ml/bisindo_alfabet.tflite';
   static const String _pathLabelAlfabet =
       'assets/ml/labels_bisindo_alfabet.txt';
+  static const String _pathModelAngka = 'assets/ml/bisindo_angka.tflite';
+  static const String _pathLabelAngka = 'assets/ml/labels_bisindo_angka.txt';
   static const int _jumlahTitik = 21;
   static const int _fiturPerTangan = _jumlahTitik * 3;
   static const int _ukuranFitur = _fiturPerTangan * 2;
 
   Interpreter? _interpreter;
   Interpreter? _interpreterAlfabet;
+  Interpreter? _interpreterAngka;
   HandLandmarker? _landmarker;
   List<String> _labelAlfabet = const [];
+  List<String> _labelAngka = const [];
   List<String> _label = const [];
   String? _pesanGagal;
   Future<bool>? _memuat;
 
-  bool get siap => _interpreter != null && _landmarker != null;
+  bool get siap =>
+      _landmarker != null &&
+      (_interpreter != null ||
+          _interpreterAlfabet != null ||
+          _interpreterAngka != null);
   String? get pesanGagal => _pesanGagal;
 
   /// Memuat model, label, dan HandLandmarker. Aman dipanggil berulang.
@@ -66,14 +75,35 @@ class MlService {
 
   Future<bool> _muat() async {
     try {
-      _label = await _bacaLabel(_pathLabel);
-      _interpreter = await Interpreter.fromAsset(_pathModel);
       final assets = (await AssetManifest.loadFromAssetBundle(rootBundle))
           .listAssets();
+      // Model lama bersifat opsional: model baru bisa dipakai tanpa dia.
+      if (assets.contains(_pathModel) && assets.contains(_pathLabel)) {
+        try {
+          _label = await _bacaLabel(_pathLabel);
+          _interpreter = await Interpreter.fromAsset(_pathModel);
+        } catch (e) {
+          debugPrint('[ML] Model lama dilewati: $e');
+          _interpreter?.close();
+          _interpreter = null;
+        }
+      }
       if (assets.contains(_pathModelAlfabet) &&
           assets.contains(_pathLabelAlfabet)) {
         _labelAlfabet = await _bacaLabel(_pathLabelAlfabet);
         _interpreterAlfabet = await Interpreter.fromAsset(_pathModelAlfabet);
+      }
+      if (assets.contains(_pathModelAngka) &&
+          assets.contains(_pathLabelAngka)) {
+        _labelAngka = await _bacaLabel(_pathLabelAngka);
+        _interpreterAngka = await Interpreter.fromAsset(_pathModelAngka);
+      }
+      if (_interpreter == null &&
+          _interpreterAlfabet == null &&
+          _interpreterAngka == null) {
+        throw const ModelTidakTersedia(
+          'Berkas model TFLite belum ada di assets/ml.',
+        );
       }
       _landmarker = await HandLandmarker.create(
         HandLandmarkerOptions(model: VisionModels.handLandmarker, numHands: 2),
@@ -88,6 +118,8 @@ class MlService {
       _interpreter = null;
       _interpreterAlfabet?.close();
       _interpreterAlfabet = null;
+      _interpreterAngka?.close();
+      _interpreterAngka = null;
       return false;
     } finally {
       _memuat = null;
@@ -112,8 +144,20 @@ class MlService {
     final kelasTarget = target.trim().toUpperCase();
     final pakaiAlfabet =
         _interpreterAlfabet != null && RegExp(r'^[A-Z]$').hasMatch(kelasTarget);
-    final interpreter = pakaiAlfabet ? _interpreterAlfabet : _interpreter;
-    final label = pakaiAlfabet ? _labelAlfabet : _label;
+    final pakaiAngka =
+        !pakaiAlfabet &&
+        _interpreterAngka != null &&
+        RegExp(r'^\d{1,2}$').hasMatch(kelasTarget);
+    final interpreter = pakaiAlfabet
+        ? _interpreterAlfabet
+        : pakaiAngka
+        ? _interpreterAngka
+        : _interpreter;
+    final label = pakaiAlfabet
+        ? _labelAlfabet
+        : pakaiAngka
+        ? _labelAngka
+        : _label;
     final landmarker = _landmarker;
     if (interpreter == null || landmarker == null) {
       throw ModelTidakTersedia(
@@ -136,7 +180,9 @@ class MlService {
     }
 
     final hasil = await landmarker.detect(VisionImage.fromFile(pathFoto));
-    final fitur = pakaiAlfabet ? _fiturAlfabet(hasil) : _hitungFitur(hasil);
+    final fitur = (pakaiAlfabet || pakaiAngka)
+        ? _fiturLandmark(hasil)
+        : _hitungFitur(hasil);
     if (fitur == null) {
       throw const ModelTidakTersedia(
         'Tangan tidak terdeteksi. Posisikan tangan di tengah bingkai, '
@@ -174,8 +220,9 @@ class MlService {
     return HasilDeteksi(huruf: label[terbaik], keyakinan: peluang[terbaik]);
   }
 
-  // Format notebook: slot kiri lalu kanan, masing-masing relatif ke wrist.
-  List<double>? _fiturAlfabet(HandLandmarkerResult hasil) {
+  // Format notebook v3: slot kiri lalu kanan, masing-masing relatif ke wrist
+  // dan dibagi jarak maksimum tangan itu sendiri. Dipakai model alfabet & angka.
+  List<double>? _fiturLandmark(HandLandmarkerResult hasil) {
     final tangan = hasil.handLandmarks;
     if (tangan.isEmpty || tangan.length != hasil.handedness.length) return null;
 
@@ -288,6 +335,8 @@ class MlService {
     _interpreter = null;
     _interpreterAlfabet?.close();
     _interpreterAlfabet = null;
+    _interpreterAngka?.close();
+    _interpreterAngka = null;
     final landmarker = _landmarker;
     _landmarker = null;
     await landmarker?.dispose();
