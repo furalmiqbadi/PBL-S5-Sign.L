@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -45,6 +46,7 @@ class MlService {
       'assets/ml/labels_bisindo_alfabet.txt';
   static const String _pathModelAngka = 'assets/ml/bisindo_angka.tflite';
   static const String _pathLabelAngka = 'assets/ml/labels_bisindo_angka.txt';
+  static const String _pathManifestTask = 'assets/mediapipe/manifest.json';
   static const int _jumlahTitik = 21;
   static const int _fiturPerTangan = _jumlahTitik * 3;
   static const int _ukuranFitur = _fiturPerTangan * 2;
@@ -105,8 +107,13 @@ class MlService {
           'Berkas model TFLite belum ada di assets/ml.',
         );
       }
+      // Model .task dibaca langsung dari aset lalu diberikan sebagai byte.
+      // Jangan pakai `model:` (VisionModels): ModelStore menaruh berkas kunci
+      // di folder aplikasi, dan kunci itu tertinggal bila proses dibunuh saat
+      // model sedang disiapkan. Setelah itu setiap pembukaan kamera menunggu
+      // kunci basi sampai 10 menit tanpa pesan apa pun.
       _landmarker = await HandLandmarker.create(
-        HandLandmarkerOptions(model: VisionModels.handLandmarker, numHands: 2),
+        HandLandmarkerOptions(modelBytes: await _bacaModelTask(), numHands: 2),
       );
       return true;
     } catch (e) {
@@ -133,6 +140,16 @@ class MlService {
         .map((e) => e.trim().toUpperCase())
         .where((e) => e.isNotEmpty)
         .toList();
+  }
+
+  /// Byte model MediaPipe `.task` yang ikut dibundel build hook.
+  Future<Uint8List> _bacaModelTask() async {
+    final manifest =
+        jsonDecode(await rootBundle.loadString(_pathManifestTask))
+            as Map<String, dynamic>;
+    final berkas = (manifest['models'] as List).first['file'] as String;
+    final data = await rootBundle.load('assets/mediapipe/$berkas');
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   }
 
   /// Menjalankan inferensi pada foto kamera dan mengembalikan huruf paling
