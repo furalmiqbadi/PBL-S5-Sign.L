@@ -1027,6 +1027,7 @@ class _DetailPelajaranState extends State<_DetailPelajaran> {
 
   @override
   Widget build(BuildContext context) {
+    final gambar = widget.row['gambar_url'] as String?;
     return Scaffold(
       appBar: AppBar(title: Text(_baru ? 'Tambah pelajaran' : 'Edit pelajaran')),
       body: SafeArea(
