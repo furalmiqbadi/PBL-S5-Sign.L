@@ -210,8 +210,7 @@ class MateriService {
       kuisSelesai: kuisSelesai,
       babTotal: babTotal,
       babSelesai: babSelesai,
-    );
-  }
+    );  }
 
   /// Seluruh bab siap tampil, sudah diberi status terkunci berurutan.
   Future<List<Bab>> fetchBabList() async {
@@ -253,29 +252,27 @@ class MateriService {
 
   /// Bagian-bagian satu materi, diurutkan menurut `urutan`.
   ///
-  /// Sumber utamanya `materi_bagian` (model lama). Bila materi belum punya
-  /// bagian di sana, dipakai pelajaran dari model baru (`isi_materi`) supaya
-  /// halaman detail tetap menampilkan konten yang diisi admin.
+  /// Sumber utamanya `isi_materi` (model baru: submateri + pelajaran) karena
+  /// di situlah admin sekarang mengisi konten. `materi_bagian` hanya dipakai
+  /// bila materi lama belum punya pelajaran di model baru.
   Future<List<MateriBagian>> fetchBagian(String materiId) async {
     final client = _safeClient;
     if (client == null) return const [];
+    final baru = await _bagianDariIsi(client, materiId);
+    if (baru.isNotEmpty) return baru;
     try {
       final data = await client
           .from('materi_bagian')
           .select('*')
           .eq('materi_id', materiId)
           .order('urutan', ascending: true);
-      final bagian = data
-          .cast<Map<String, dynamic>>()
-          .map(MateriBagian.fromRow)
-          .toList();
-      if (bagian.isNotEmpty) return bagian;
+      return data.cast<Map<String, dynamic>>().map(MateriBagian.fromRow).toList();
     } on PostgrestException catch (e) {
       debugPrint('[Materi] Bagian materi tidak tersedia: ${e.message}');
     } catch (e) {
       debugPrint('[Materi] Bagian materi tidak tersedia: $e');
     }
-    return _bagianDariIsi(client, materiId);
+    return const [];
   }
 
   /// Ratakan `isi_materi` satu materi menjadi daftar bagian sesuai urutan

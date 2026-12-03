@@ -58,8 +58,8 @@ class CurrentProgressCard extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Container(
-            width: 48,
-            height: 48,
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: AppColors.primary,
               borderRadius: BorderRadius.circular(AppRadii.md),
@@ -71,10 +71,23 @@ class CurrentProgressCard extends StatelessWidget {
                 ),
               ],
             ),
-            child: const Icon(
-              Icons.play_arrow_rounded,
-              color: AppColors.textOnPrimary,
-              size: 26,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.play_arrow_rounded,
+                  color: AppColors.textOnPrimary,
+                  size: 20,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  bab.completedMateri > 0 ? 'Lanjut' : 'Mulai',
+                  style: AppTextStyles.labelLarge.copyWith(
+                    color: AppColors.textOnPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
