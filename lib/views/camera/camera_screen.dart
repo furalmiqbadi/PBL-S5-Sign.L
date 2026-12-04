@@ -316,6 +316,35 @@ class _CameraScreenState extends State<CameraScreen> {
     return null;
   }
 
+  /// Foto contoh target: foto materi bila ada, kalau tidak aset isyarat lokal.
+  Widget _gambarContoh() {
+    final cadangan = Image.asset(
+      gesturAssetPath(widget.huruf),
+      width: 56,
+      height: 56,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(
+        width: 56,
+        height: 56,
+        alignment: Alignment.center,
+        color: AppColors.pinkSoft,
+        child: Text(
+          widget.huruf,
+          style: AppTextStyles.headlineSmall.copyWith(color: AppColors.primary),
+        ),
+      ),
+    );
+    final url = _bagianUntuk(widget.huruf)?.fotoUrl;
+    if (url == null) return cadangan;
+    return Image(
+      image: gambarJaringan(url),
+      width: 56,
+      height: 56,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => cadangan,
+    );
+  }
+
   @override
   void dispose() {
     _timerHitung?.cancel();
@@ -575,24 +604,7 @@ class _CameraScreenState extends State<CameraScreen> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadii.sm),
-                child: Image.asset(
-                  gesturAssetPath(widget.huruf),
-                  width: 56,
-                  height: 56,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    color: AppColors.pinkSoft,
-                    child: Text(
-                      widget.huruf,
-                      style: AppTextStyles.headlineSmall.copyWith(
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                ),
+                child: _gambarContoh(),
               ),
               const SizedBox(width: 12),
               Expanded(
